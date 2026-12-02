@@ -6,7 +6,7 @@ import { api, get, post, put, del } from '../core/api.js';
 import { modal, confirmBox, confirmPop, segmented } from '../core/ui.js';
 import { Grid, resetLayoutButton } from '../core/grid.js';
 import { live } from '../core/live.js';
-import { fmt, usd, specForm, kvList } from '../chartering/ui.js';
+import { fmt, usd, specForm, kvList, tidyEmails } from '../chartering/ui.js';
 import { PURPOSES, PDA, FDA, statusBadge, isActive, nextTime, hoursTo, callIssues, contactButtons, agentCell, callEditor, loadPorts, agentCc } from '../chartering/agents.js';
 import { normPort } from '../chartering/engine/matching.js';
 import { hireAlerts, nextCell, hireSection, track as hireTrack } from './ch-fleet-hire.js';
@@ -598,7 +598,7 @@ export async function mount(el, ctx, param) {
             .filter((c) => !search || [c.vessel, c.ex_name, c.port, c.agent_company, c.agent_person].join(' ').toLowerCase().includes(search.toLowerCase()));
         const issues = calls.reduce((s, c) => s + (callIssues(c, tzOf(c.port)).length ? 1 : 0), 0);
         const ccIn = h('input', { type: 'text', value: agentCc(), placeholder: 'e.g. operation@…', size: 26, title: 'Acentelere giden e-postalarda otomatik CC (bu tarayıcıda saklanır)',
-            on: { change: (e) => { store.set('ch_agent_cc', e.target.value.trim()); drawOverview(); } } });
+            on: { change: (e) => { store.set('ch_agent_cc', tidyEmails(e.target.value) ?? ''); drawOverview(); } } });
         return h('section.ch-sec.cat-orange.ag-board',
             h('header.ch-sec__head.is-static', h('span.ch-sec__title', 'Port calls & agents'), h('span.ch-sec__badge', String(calls.length)),
                 issues ? h('span.ch-badge.amber', `${issues} need action`) : null,

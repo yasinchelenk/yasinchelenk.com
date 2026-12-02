@@ -3,7 +3,30 @@
 import { h, fmtNum, parseNumber, store, download, copyText, toast } from '../core/dom.js';
 import { api } from '../core/api.js';
 
-export const DISCLAIMER = 'Bu hesap tahminidir; CP hükümleri esastır. / Estimate only — charter party terms prevail.';
+/**
+ * E-mail list → addresses. Accepts plain addresses and Outlook copies, mixed:
+ * "eilter@bscl.com.tr", "a@x.com; b@y.com", "'Erman  ILTER' <eilter@bscl.com.tr>; 'Burak KOSE' <bkose@bscl.com.tr>".
+ * Display names are dropped, duplicates removed. Same rules as mail_parse_list() on the server.
+ */
+export function emailList(s) {
+    const seen = new Set();
+    return String(s ?? '').replace(/<([^<>]*)>/g, ' $1 ').split(/[;,\s]+/)
+        .map((t) => t.replace(/^['"()[\]<>`‘’“”]+|['"()[\]<>`‘’“”]+$/g, '').replace(/^mailto:/i, '').replace(/\.+$/, ''))
+        .filter((t) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t))
+        .filter((t) => { const k = t.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+
+/** Tidy an e-mail field as typed / pasted: "a@x.com; b@y.com". Left as typed when nothing parses (the server explains why). */
+export const tidyEmails = (s) => { const l = emailList(s); return l.length ? l.join('; ') : (String(s ?? '').trim() || null); };
+
+/** One mailto link per address, comma separated (for grids / cards). */
+export function emailLinks(s) {
+    const l = emailList(s);
+    if (!l.length) return s ?? '';
+    return h('span', l.flatMap((a, i) => [i ? ', ' : null, h('a', { href: `mailto:${a}`, on: { click: (e) => e.stopPropagation() } }, a)]).filter(Boolean));
+}
+
+export const DISCLAIMER ='Bu hesap tahminidir; CP hükümleri esastır. / Estimate only — charter party terms prevail.';
 export const HANDYBULK = 'https://www.handybulk.com/';
 
 /**
@@ -86,6 +109,11 @@ export function specForm(obj, spec, { guessed = [], cols = 4, onChange } = {}) {
             control = h('input', { type: 'date', value: obj[k] ?? '', on: { input: (e) => { obj[k] = e.target.value || null; changed(); } } });
         } else if (type === 'datetime') {
             control = h('input', { type: 'datetime-local', value: obj[k] ?? '', on: { input: (e) => { obj[k] = e.target.value ? e.target.value.replace('T', ' ') : null; changed(); } } });
+        } else if (type === 'email') {
+            // Outlook copy or plain address(es): cleaned to "a@x.com; b@y.com" on paste / leaving the field
+            const tidy = (e) => { obj[k] = tidyEmails(e.target.value); e.target.value = obj[k] ?? ''; changed(); };
+            control = h('input', { type: 'text', value: obj[k] ?? '', autocomplete: 'off', spellcheck: false, placeholder: "a@x.com; 'Name' <b@y.com>",
+                on: { input: (e) => { obj[k] = e.target.value || null; changed(); }, change: tidy, paste: (e) => { const el = e.target; setTimeout(() => tidy({ target: el }), 0); } } });
         } else if (type === 'text') {
             control = h('input', { type: 'text', value: obj[k] ?? '', on: { input: (e) => { obj[k] = e.target.value || null; changed(); } } });
         } else if (type === 'textarea') {
