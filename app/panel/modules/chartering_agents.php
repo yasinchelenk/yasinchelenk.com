@@ -82,12 +82,10 @@ entity_define('ch_port_call', [
                 api_error(strtoupper($a) . ' ' . strtoupper($b) . '’den sonra olamaz.');
             }
         }
-        foreach (['agent_email', 'agent_ops_email'] as $k) {
-            if (!empty($d[$k])) {
-                $d[$k] = trim((string) $d[$k]);
-                foreach (preg_split('/[;,\s]+/', $d[$k], -1, PREG_SPLIT_NO_EMPTY) as $addr) {
-                    filter_var($addr, FILTER_VALIDATE_EMAIL) || api_error("E-posta adresi geçersiz: {$addr}");
-                }
+        // Düz adres ya da Outlook'tan kopyalanan "'Ad Soyad' <adres>; …" biçimi → "adres; adres"
+        foreach (['agent_email' => 'E-mail', 'agent_ops_email' => 'Ops e-mail'] as $k => $label) {
+            if (array_key_exists($k, $d)) {
+                $d[$k] = mail_normalize_field($d[$k], $label);
             }
         }
         // An agent picked from Contacts: empty agent fields are filled from the contact (a snapshot, not a live link)

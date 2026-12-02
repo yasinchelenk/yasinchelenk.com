@@ -254,6 +254,10 @@ entity_define('ch_contact', [
         if (trim((string) ($m['company'] ?? '')) === '' && trim((string) ($m['person'] ?? '')) === '') {
             api_error('Firma veya kişi adı gerekli.');
         }
+        // Düz adres ya da Outlook'tan kopyalanan "'Ad Soyad' <adres>; …" biçimi → "adres; adres"
+        if (array_key_exists('email', $d)) {
+            $d['email'] = mail_normalize_field($d['email'], 'E-mail');
+        }
         return $d + ($before ? [] : ['kind' => 'other']);
     },
 ]);

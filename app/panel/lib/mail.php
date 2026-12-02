@@ -37,23 +37,67 @@ function mail_encode_header(string $s): string
     return preg_match('/[^\x20-\x7E]/', $s) ? '=?UTF-8?B?' . base64_encode($s) . '?=' : $s;
 }
 
-/** "Ad <adres>; adres2, …" → adresler @return list<string> */
-function mail_split_addresses(?string $s): array
+/**
+ * Bir adres listesini çözer. Kabul edilen biçimler (karışık da olabilir):
+ *   eilter@bscl.com.tr
+ *   eilter@bscl.com.tr; bkose@bscl.com.tr, ops@x.com
+ *   'Erman  ILTER' <eilter@bscl.com.tr>; 'Burak KOSE' <bkose@bscl.com.tr>   (Outlook'tan kopyalama)
+ *   "ILTER, Erman" <eilter@bscl.com.tr>, mailto:ops@x.com
+ * Görünen adlar (içinde @ olmayan parçalar) atılır; aynı adres bir kez alınır (büyük/küçük harf fark etmez).
+ * @return array{0: list<string>, 1: list<string>} [geçerli adresler, geçersiz görünen @'li parçalar]
+ */
+function mail_parse_list(?string $s): array
 {
-    $out = [];
-    foreach (preg_split('/[;,]+/', (string) $s) as $part) {
-        $part = trim($part);
-        if (preg_match('/<([^<>\s]+@[^<>\s]+)>/', $part, $m)) {
-            $part = $m[1];
+    $s = preg_replace('/<([^<>]*)>/', ' $1 ', (string) $s);
+    $ok = [];
+    $bad = [];
+    $seen = [];
+    foreach (preg_split('/[;,\s]+/u', $s, -1, PREG_SPLIT_NO_EMPTY) as $t) {
+        $t = trim($t, "'\"()[]<>`‘’“”");
+        $t = preg_replace('/^mailto:/i', '', $t);
+        $t = rtrim($t, '.');
+        if (!str_contains($t, '@')) {
+            continue; // görünen adın bir parçası
         }
-        foreach (preg_split('/\s+/', $part) as $a) {
-            if (filter_var($a, FILTER_VALIDATE_EMAIL)) {
-                $out[] = $a;
-            }
+        if (!filter_var($t, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE)) {
+            $bad[] = $t;
+            continue;
+        }
+        $key = mb_strtolower($t);
+        if (!isset($seen[$key])) {
+            $seen[$key] = true;
+            $ok[] = $t;
         }
     }
 
-    return array_values(array_unique($out));
+    return [$ok, $bad];
+}
+
+/** "Ad <adres>; adres2, …" → adresler @return list<string> */
+function mail_split_addresses(?string $s): array
+{
+    return mail_parse_list($s)[0];
+}
+
+/**
+ * Formdan gelen e-posta alanını kayda hazırlar: "a@x.com; b@y.com" (boşsa null).
+ * Outlook biçimi de düz adres de kabul edilir; yanlış yazılmış bir adres varsa kayıt hata verir.
+ */
+function mail_normalize_field(mixed $v, string $label = 'E-posta'): ?string
+{
+    $raw = trim((string) $v);
+    if ($raw === '') {
+        return null;
+    }
+    [$ok, $bad] = mail_parse_list($raw);
+    if ($bad) {
+        api_error("{$label}: geçersiz adres — " . implode(', ', $bad));
+    }
+    if (!$ok) {
+        api_error("{$label}: geçerli bir e-posta adresi bulunamadı.");
+    }
+
+    return implode('; ', $ok);
 }
 
 /** Gönderen: MAIL_FROM (ya da Firma Ayarları → Gönderen e-posta), firma adıyla */
