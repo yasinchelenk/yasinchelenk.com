@@ -6,7 +6,7 @@ import { get, post, put, del } from '../core/api.js';
 import { modal, confirmBox, popover, segmented } from '../core/ui.js';
 import {
     estimate, sensitivity, blankEstimate, blankParcel, freightSimulator, compareSpeeds,
-    TERMS_FACTORS, SEA_MODES, STOP_TYPES, PROFILES, ECA_FUELS, itemLabel,
+    TERMS_FACTORS, SEA_MODES, STOP_TYPES, PROFILES, ECA_FUELS, itemLabel, DA_BASES, DA_DAYS, portDa,
 } from '../chartering/engine/voyage.js';
 import { GRADES, GRADE_NAMES, METHODS } from '../chartering/engine/bunkerplan.js';
 import { ecaZoneAt } from '../chartering/engine/eca.js';
@@ -31,6 +31,7 @@ const EU_LEG = { 0: '—', 50: 'EU 50%', 100: 'EU 100%' };
 const TERMS = Object.keys(TERMS_FACTORS);
 const MODES = { voyage: 'Voyage estimate', 'tc-relet': 'TC relet', 'cargo-relet': 'Cargo relet' };
 const DAY = 86400000;
+const has0 = (x) => x !== null && x !== undefined && x !== '' && Number.isFinite(Number(x));
 
 /** Saved/legacy data merged over a blank estimate so new fields always exist. */
 function merge(base, data) {
@@ -126,6 +127,7 @@ function mountVoyage(el, ctx, param) {
     let rowTimes = [];
     let robInput = null;
     let qtyInputs = [];
+    let costInputs = [];
 
     const persist = debounce(() => {
         store.set('ch_voyage_draft', est);
@@ -180,7 +182,7 @@ function mountVoyage(el, ctx, param) {
                 },
             },
         });
-        const saveSpecsBtn = h('button.tiny', { type: 'button', disabled: !canEdit, title: 'DWT, draft, kapasite ve hız/tüketimi bu adla gemi profili olarak sakla', on: { click: () => saveProfile().catch(() => {}) } }, 'Save vessel profile');
+        const saveSpecsBtn = h('button.tiny', { type: 'button', disabled: !canEdit, title: 'DWT, GT/NT, draft, kapasite ve hız/tüketimi bu adla gemi profili olarak sakla', on: { click: () => saveProfile().catch(() => {}) } }, 'Save vessel profile');
         const f = (label, key, opts = {}) => fld(label, numInput(v, key, changed, opts));
         const speedRow = (m) => h('tr', h('th', SEA_MODES[m]),
             ...['kn', 'ifo', 'mgo'].map((k) => h('td', numInput(v.speeds[m] ??= { kn: null, ifo: null, mgo: null }, k, changed, { small: true }))));
@@ -190,6 +192,8 @@ function mountVoyage(el, ctx, param) {
                 f('DWT (t)', 'dwt'), f('Summer draft SW (m)', 'summerDraft', { small: true }),
                 f('TPC (t/cm)', 'tpc', { small: true }), f('Grain (cbm)', 'grain'), f('Bale (cbm)', 'bale'), f('Constants (t)', 'constants'),
                 f('Fresh water (t)', 'fw'), f('Stores (t)', 'stores'),
+                fld('GT', numInput(v, 'gt', changed, { title: 'Gross tonnage (International Tonnage Certificate 1969)' }), 'tonnage cert. · D/A per GT'),
+                fld('NT', numInput(v, 'nt', changed, { title: 'Net tonnage (International Tonnage Certificate 1969)' }), 'D/A per NT'),
                 h('div.ch-field', h('span.ch-field__label', 'Scrubber'), checkInput(v, 'scrubber', 'fitted', changed)),
                 fld('Main engine in ECA', selectInput(v, 'ecaFuel', ECA_FUELS, changed))),
             h('div.ch-twin',
@@ -462,10 +466,97 @@ function mountVoyage(el, ctx, param) {
         }));
     }
 
+    // ------------------------------------------------------------ Port D/A (agent's PDA lines: per GT / NT / day / ton / lump sum)
+
+    /** Port costs field of a load / disch row: typed, or the total of its D/A lines (then read-only). */
+    function portCostField(item, i) {
+        const auto = Array.isArray(item.da) && item.da.length > 0;
+        const input = numInput(item, 'cost', changed, auto ? { title: 'D/A satırlarının toplamı — değiştirmek için D/A ▾' } : {});
+        if (auto) input.readOnly = true;
+        costInputs[i] = input;
+        const btn = h('button.tiny', { type: 'button', title: 'Acentenin PDA kalemleri: GT / NT / gün / ton başına veya götürü', on: { click: (e) => { e.preventDefault(); daDialog(item, i); } } },
+            auto ? `D/A · ${item.da.length} lines ▾` : 'D/A ▾');
+        return fld('Port costs (USD)', input, btn);
+    }
+
+    function daDialog(item, i) {
+        // Edited on a copy: Cancel leaves the row as it was
+        const work = { da: (item.da ?? []).map((l) => ({ ...l })), daDays: item.daDays ?? 'berth', daProrate: !!item.daProrate };
+        if (!work.da.length) work.da.push({ label: '', basis: 'lump', rate: has0(item.cost) ? item.cost : null });
+        const v = est.vessel;
+        const tbody = h('tbody');
+        const totalEl = h('strong');
+        const info = h('span.dim');
+        const ctx = () => {
+            const r = res?.rows?.[i] ?? {};
+            return { gt: v.gt, nt: v.nt, workDays: r.workDays ?? 0, days: r.days ?? 0, qty: r.qty ?? 0 };
+        };
+        const amountEls = [];
+        const refresh = () => {
+            const c = ctx();
+            const d = portDa(work, c);
+            d.lines.forEach((l, k) => {
+                if (!amountEls[k]) return;
+                const dd = `${fmt(d.billedDays, work.daProrate ? 2 : 0)} d`;
+                const how = { gt: `× ${fmt(c.gt, 0)} GT`, nt: `× ${fmt(c.nt, 0)} NT`, gtDay: `× ${fmt(c.gt, 0)} GT × ${dd}`, ntDay: `× ${fmt(c.nt, 0)} NT × ${dd}`,
+                    day: `× ${dd}`, ton: `× ${fmt(c.qty, 0)} t` }[l.basis];
+                amountEls[k].textContent = how ? `${how} = ${usd(l.amount)}` : usd(l.amount);
+            });
+            totalEl.textContent = usd(d.total);
+            info.textContent = `GT ${v.gt ? fmt(v.gt, 0) : '—'} · NT ${v.nt ? fmt(v.nt, 0) : '—'} · berth ${fmt(c.workDays, 2)} d · in port ${fmt(c.days, 2)} d → billed ${fmt(d.billedDays, work.daProrate ? 2 : 0)} d · cargo ${fmt(c.qty, 0)} t`
+                + (d.missing.length ? ` · ⚠ gemide ${d.missing.join(' / ')} yok (Vessel kartına girin)` : '');
+        };
+        const draw = () => {
+            amountEls.length = 0;
+            tbody.replaceChildren(...work.da.map((l, k) => {
+                const amt = h('span.dim');
+                amountEls[k] = amt;
+                return h('tr',
+                    h('td', textInput(l, 'label', null, { placeholder: 'Pilotage, dockage, agency fee…', width: '220px' })),
+                    h('td', selectInput(l, 'basis', DA_BASES, refresh)),
+                    h('td', numInput(l, 'rate', refresh, { width: '100px', placeholder: 'USD' })),
+                    h('td', amt),
+                    h('td', h('button.tiny.ghost', { type: 'button', title: 'Sil', on: { click: () => { work.da.splice(k, 1); draw(); } } }, '✕')));
+            }));
+            refresh();
+        };
+        const addBtn = h('button.tiny', { type: 'button', on: { click: () => { work.da.push({ label: '', basis: 'lump', rate: null }); draw(); } } }, '+ Line');
+        draw();
+        modal({
+            title: `Port D/A · ${item.name || TYPE_NAME[item.type]}`, width: 760,
+            body: [
+                h('p.ch-note.dim', 'Acentenin PDA kalemlerini girin. “per GT per day” gibi kalemler gemi GT/NT’si ve bu limandaki gün sayısıyla hesaplanır; gün, sefer değişince kendiliğinden güncellenir. Örn. dockage $0.95 / GRT / day → per GT per day, 0.95.'),
+                h('table.ch-mini', h('thead', h('tr', h('th', 'Item'), h('th', 'Basis'), h('th', 'Rate (USD)'), h('th', 'Amount'), h('th', ''))), tbody),
+                h('div.ch-inline', addBtn),
+                h('div.ch-grid', { style: { '--cols': 3, marginTop: '10px' } },
+                    fld('Days for “per day” items', selectInput(work, 'daDays', DA_DAYS, refresh)),
+                    h('div.ch-field', h('span.ch-field__label', 'Part days'), checkInput(work, 'daProrate', 'prorate (else whole started days)', refresh)),
+                    h('div.ch-field', h('span.ch-field__label', 'Total D/A'), totalEl)),
+                h('p', info),
+            ],
+            actions: [
+                { label: 'Clear lines', title: 'Satırları sil, toplamı elle girilen port cost olarak bırak', onClick: () => {
+                    const total = portDa(work, ctx()).total;
+                    delete item.da; delete item.daDays; delete item.daProrate;
+                    item.cost = total || item.cost;
+                    changed(); drawInputs();
+                } },
+                { label: 'Cancel' , onClick: () => {} },
+                { label: 'Apply', primary: true, onClick: () => {
+                    const lines = work.da.filter((l) => (l.label ?? '').trim() || l.rate !== null && l.rate !== undefined);
+                    if (lines.length) Object.assign(item, { da: lines, daDays: work.daDays, daProrate: work.daProrate, cost: portDa({ ...work, da: lines }, ctx()).total });
+                    else { delete item.da; delete item.daDays; delete item.daProrate; }
+                    changed(); drawInputs();
+                } },
+            ],
+        });
+    }
+
     function routeSection() {
         rowDays = [];
         rowTimes = [];
         qtyInputs = [];
+        costInputs = [];
         legLookups = [];
         const body = h('div.ch-route');
         const redraw = () => { body.replaceChildren(routingBar(), ...est.route.map(routeRow), addBar()); changed(); };
@@ -476,7 +567,7 @@ function mountVoyage(el, ctx, param) {
             [est.route[i], est.route[j]] = [est.route[j], est.route[i]];
             rebuild();
         }
-        const rebuild = () => { rowDays = []; rowTimes = []; qtyInputs = []; redraw(); };
+        const rebuild = () => { rowDays = []; rowTimes = []; qtyInputs = []; costInputs = []; redraw(); };
 
         function routeRow(item, i) {
             const days = h('span.ch-row-days');
@@ -544,7 +635,7 @@ function mountVoyage(el, ctx, param) {
                     fld('Terms', selectInput(item, 'terms', TERMS, changed)),
                     f('Turn time (h)', 'turnHrs', { small: true }),
                     f('Waiting (days)', 'waitDays', { small: true }),
-                    f('Port costs (USD)', 'cost'),
+                    portCostField(item, i),
                     f('Max draft (m)', 'maxDraft', { small: true, placeholder: 'none' }),
                     h('div.ch-field', h('span.ch-field__label', 'Port in'), checkInput(item, 'eu', 'EU / EEA', changed), checkInput(item, 'eca', 'ECA', changed)),
                     h('div', { style: { gridColumn: '1 / -1' } }, holBox),
@@ -720,6 +811,11 @@ function mountVoyage(el, ctx, param) {
                 rowTimes[i].textContent = sc ? (r.type === 'sea' ? `dep ${sc.dep} → arr ${sc.arr}` : `arr ${sc.arr} · dep ${sc.dep}`) : '';
             }
             if (qtyInputs[i]) qtyInputs[i].placeholder = r.qty ? `auto ${fmt(r.qty, 0)}` : 'auto';
+            // D/A lines: the port cost is their total (also kept in item.cost for reports and older saved data)
+            if (r.da && est.route[i]) {
+                est.route[i].cost = Math.round(r.da.total * 100) / 100;
+                costInputs[i]?.sync();
+            }
         });
         if (robInput) robInput.placeholder = res.intake.robAuto ? `auto ${fmt(res.intake.robAtLoad, 1)}` : 'auto';
         drawResults();

@@ -1,6 +1,6 @@
 // Acceptance test 12.1 — handybulk "M/V Apollon" voyage estimate.
 import { test, approx, near, eq } from './harness.js';
-import { estimate, sensitivity, layupVsTrading, TERMS_FACTORS, normalizeTerms } from '../engine/voyage.js';
+import { estimate, sensitivity, layupVsTrading, TERMS_FACTORS, normalizeTerms, portDa } from '../engine/voyage.js';
 import { apollon } from '../engine/examples.js';
 
 test('12.1 Apollon — days', () => {
@@ -91,4 +91,35 @@ test('Laytime terms factors and free-text terms (SATPM = 5.5 working days a week
     near(TERMS_FACTORS.FHEXUU, 7 / 6, 'FHEXUU counted like FHEX in the estimate', 1e-12);
     eq(['shex uu', 'PWWD SSHINC', 'fshex eiu', 'ATDNSHINC', 'sshex', '1500 fshex uu'.replace(/^\d+\s*/, ''), 'SATPM'].map(normalizeTerms),
         ['SHEXUU', 'SHINC', 'FHEXEIU', 'SHINC', 'SSHEX', 'FHEXUU', 'SATPM'], 'free-text terms normalised');
+});
+
+test('Port D/A lines — per GT / per GT per day / lump sum (IMT Myrtle Grove PDA, SANTOS TRADER GT 24,165)', () => {
+    // Blue Water Shipping PDA: dockage $0.95 / GRT / day (not prorated), security $1,250 / day, other items lump sum ($110,263)
+    const item = { da: [
+        { label: 'Dockage', basis: 'gtDay', rate: 0.95 },
+        { label: 'Terminal security', basis: 'day', rate: 1250 },
+        { label: 'Pilots, tugs, launch, fees, agency', basis: 'lump', rate: 110263 },
+    ] };
+    const two = portDa(item, { gt: 24165, workDays: 2 });
+    near(two.total, 158676.5, 'agent’s 2-day figure reproduced ($158,677)', 1);
+    const d = portDa(item, { gt: 24165, workDays: 3.9375, days: 4.4375 });
+    eq(d.billedDays, 4, '3.94 berth days billed as 4 started days');
+    near(d.total, 207090, '4 berth days', 1);
+    eq(portDa({ ...item, daDays: 'port' }, { gt: 24165, workDays: 3.9375, days: 4.4375 }).billedDays, 5, 'all days in port: 4.44 → 5');
+    near(portDa({ ...item, daProrate: true }, { gt: 24165, workDays: 3.9375 }).billedDays, 3.9375, 'prorated', 1e-9);
+    eq(portDa(item, { workDays: 2 }).missing, ['GT'], 'missing GT reported');
+    near(portDa({ da: [{ basis: 'nt', rate: 0.06 }, { basis: 'ton', rate: 0.5 }] }, { nt: 12695, qty: 30000 }).total, 761.7 + 15000, 'per NT and per ton', 0.01);
+
+    // In the estimate the lines replace the typed port cost and follow the port days
+    const e = apollon();
+    const disch = e.route.find((x) => x.type === 'disch');
+    e.vessel.gt = 24165;
+    disch.cost = 1;
+    disch.da = item.da;
+    const r = estimate(e);
+    const row = r.rows.find((x) => x.type === 'disch');
+    near(row.cost, portDa(item, { gt: 24165, workDays: row.workDays, days: row.days }).total, 'row cost = D/A total', 0.01);
+    eq(r.warnings.some((w) => w.includes('D/A')), false, 'no D/A warning with GT entered');
+    e.vessel.gt = null;
+    eq(estimate(e).warnings.some((w) => w.includes('GT')), true, 'warning when GT is missing');
 });
