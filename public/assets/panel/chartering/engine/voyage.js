@@ -46,7 +46,7 @@ export function blankEstimate() {
     return {
         name: '',
         vessel: {
-            name: '', vesselId: null, dwt: null, summerDraft: null, tpc: null, grain: null, bale: null,
+            name: '', vesselId: null, dwt: null, gt: null, nt: null, summerDraft: null, tpc: null, grain: null, bale: null,
             constants: null, fw: null, stores: null, scrubber: false, ecaFuel: 'mgo',
             speeds: {
                 laden: blankSpeed(), ballast: blankSpeed(), ladenEco: blankSpeed(), ballastEco: blankSpeed(),
@@ -78,6 +78,51 @@ export function blankEstimate() {
             hirePerDay: null, hireCommPct: null, startDate: '',
         },
     };
+}
+
+/**
+ * Port D/A lines (agent's PDA): how each line is charged. GT / NT come from the vessel (tonnage certificate),
+ * "days" from the port time of the row: berth (working) days or all days in port, whole started days unless prorated.
+ */
+export const DA_BASES = {
+    lump: 'Lump sum',
+    gt: 'per GT',
+    nt: 'per NT',
+    gtDay: 'per GT per day',
+    ntDay: 'per NT per day',
+    day: 'per day',
+    ton: 'per ton cargo',
+};
+export const DA_DAYS = { berth: 'Berth (working) days', port: 'All days in port' };
+
+/**
+ * D/A of a load / discharge row from its lines.
+ * @param {{da?: Array<{label?: string, basis?: string, rate?: number|null}>, daDays?: string, daProrate?: boolean}} item
+ * @param {{gt?: number|null, nt?: number|null, workDays?: number, days?: number, qty?: number}} ctx
+ */
+export function portDa(item, { gt, nt, workDays = 0, days = 0, qty = 0 } = {}) {
+    const lines = Array.isArray(item?.da) ? item.da : [];
+    const raw = item?.daDays === 'port' ? n(days) : n(workDays);
+    // Agents bill started days ("not prorated"): 3.94 berth days → 4
+    const billedDays = item?.daProrate ? raw : Math.ceil(raw - 1e-9);
+    const missing = new Set();
+    const units = (basis) => {
+        switch (basis) {
+            case 'gt': if (!has(gt)) missing.add('GT'); return n(gt);
+            case 'nt': if (!has(nt)) missing.add('NT'); return n(nt);
+            case 'gtDay': if (!has(gt)) missing.add('GT'); return n(gt) * billedDays;
+            case 'ntDay': if (!has(nt)) missing.add('NT'); return n(nt) * billedDays;
+            case 'day': return billedDays;
+            case 'ton': return n(qty);
+            default: return 1;
+        }
+    };
+    const out = lines.map((l) => {
+        const basis = DA_BASES[l.basis] ? l.basis : 'lump';
+        const u = units(basis);
+        return { label: l.label ?? '', basis, rate: n(l.rate), units: u, amount: n(l.rate) * u };
+    });
+    return { lines: out, total: sum(out, (l) => l.amount), billedDays, missing: [...missing] };
 }
 
 /** Port name key: case, Turkish letters and accents do not matter (same rule as matching.js, kept here to avoid an import cycle). */
@@ -316,6 +361,7 @@ export function estimate(est) {
     if (intake.draftUnknown) warnings.push('Liman draft kısıtı gemi draft’ından düşük ama TPC girilmemiş: draft’a göre intake azaltılamadı.');
     if (intake.belowMin) warnings.push(`Intake (${Math.round(qty)} t) CP minimumunun altında: deadfreight riski.`);
     if (rows.some((r) => r.type === 'sea' && r.nm > 0 && !r.kn)) warnings.push('Bir deniz bacağında hız yok: gemi profiline veya bacağa hız girin.');
+    for (const r of rows) if (r.da?.missing.length) warnings.push(`${r.label}: D/A satırları ${r.da.missing.join(' / ')} istiyor ama gemide ${r.da.missing.join(' / ')} girilmedi.`);
     if (rows.some((r) => (r.type === 'load' || r.type === 'disch') && !r.rateOk)) warnings.push('Bir limanda yük/tahliye rate’i yok: liman günü hesaplanamadı.');
     for (const p of parcels) {
         const portNames = (type) => route.filter((r) => r.type === type).map((r) => normPort(r.name));
@@ -393,8 +439,11 @@ function runItem(item, { v, s, intake, loadCount, dischCount, parcels }) {
         const idle = profileCons(v, 'idle');
         const days = workDays + idleDays;
         const fuel = splitMain(v, work.ifo * workDays + idle.ifo * idleDays, item.eca ? 1 : 0, work.mgo * workDays + idle.mgo * idleDays);
+        // D/A lines (per GT / NT / day …) replace the typed port cost
+        const da = Array.isArray(item.da) && item.da.length ? portDa(item, { gt: v.gt, nt: v.nt, workDays, days, qty }) : null;
+        if (da) base.cost = da.total;
         return withActual({
-            ...base, qty, rate, rateOk: rate > 0 || qty === 0 || actDays !== null, workDays, idleDays, days, ecaDays: item.eca ? days : 0, ...fuel,
+            ...base, da, qty, rate, rateOk: rate > 0 || qty === 0 || actDays !== null, workDays, idleDays, days, ecaDays: item.eca ? days : 0, ...fuel,
             euPct: item.eu ? 100 : 0,
         });
     }

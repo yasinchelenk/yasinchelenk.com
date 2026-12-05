@@ -4,7 +4,7 @@
 import { h, fill, toast, store, copyText, fmtDateTime, fmtStamp } from '../core/dom.js';
 import { get, post, put, del } from '../core/api.js';
 import { modal, popover, confirmBox } from '../core/ui.js';
-import { specForm } from './ui.js';
+import { specForm, emailList } from './ui.js';
 import { normPort } from './engine/matching.js';
 
 export const PURPOSES = { load: 'Loading', disch: 'Discharging', load_disch: 'Load & disch', bunker: 'Bunkering', transit: 'Transit / canal', repair: 'Repair / dry dock', crew: 'Crew change', other: 'Other' };
@@ -22,7 +22,7 @@ const FORM = [
     ['eta', 'ETA (LT)', 'datetime'], ['etb', 'ETB (LT)', 'datetime'], ['etd', 'ETD (LT)', 'datetime'], ['cargo', 'Cargo', 'text'],
     ['ata', 'Arrived (LT)', 'datetime'], ['atd', 'Sailed (LT)', 'datetime'], ['country', 'Country', 'text'], ['agent_role', 'Agency', 'select', ROLES],
     ['agent_company', 'Agent company', 'text', { span: 2 }], ['agent_person', 'Person in charge', 'text', { span: 2 }],
-    ['agent_email', 'E-mail', 'text', { span: 2 }], ['agent_ops_email', 'Ops / 24h e-mail (cc)', 'text', { span: 2 }],
+    ['agent_email', 'E-mail', 'email', { span: 2 }], ['agent_ops_email', 'Ops / 24h e-mail (cc)', 'email', { span: 2 }],
     ['agent_phone', 'Phone (office)', 'text'], ['agent_mobile', 'Mobile / WhatsApp (24h)', 'text'], ['pda_amount', 'PDA amount', 'num'], ['pda_currency', 'Currency', 'text'],
     ['pda_status', 'PDA', 'select', PDA], ['fda_amount', 'FDA amount', 'num'], ['fda_status', 'FDA', 'select', FDA], ['', '', 'spacer'],
     ['notes', 'Notes', 'textarea', { span: 4 }],
@@ -115,12 +115,13 @@ export const agentCc = () => store.get('ch_agent_cc', '');
 
 export function mailtoFor(c, key, user) {
     const t = TEMPLATES[key] ?? TEMPLATES.blank;
-    const to = [c.agent_email].filter(Boolean).join(',');
-    const cc = [c.agent_ops_email, agentCc()].filter(Boolean).join(',');
+    const to = emailList(c.agent_email);
+    const toKeys = new Set(to.map((a) => a.toLowerCase()));
+    const cc = emailList([c.agent_ops_email, agentCc()].filter(Boolean).join(';')).filter((a) => !toKeys.has(a.toLowerCase())).join(',');
     const sign = user?.name ? ['Best regards,', user.name] : ['Best regards,'];
     const body = [...t.body(c).filter((x) => x !== null && x !== false), ...sign].join('\n');
     const q = [cc && `cc=${encodeURIComponent(cc)}`, `subject=${encodeURIComponent(t.subject(c))}`, `body=${encodeURIComponent(body)}`].filter(Boolean).join('&');
-    return `mailto:${encodeURIComponent(to).replace(/%2C/g, ',').replace(/%40/g, '@')}?${q}`;
+    return `mailto:${to.map((a) => encodeURIComponent(a).replace(/%40/g, '@')).join(',')}?${q}`;
 }
 
 export const agentText = (c) => [
@@ -144,7 +145,7 @@ export function contactButtons(c, { ctx, canEdit = false, onChange, compact = fa
         if (!c.agent_email) return toast('Bu acentenin e-posta adresi yok.', 'error');
         const pop = popover(anchor, h('div.ch-saved', h('div.ch-saved__list', Object.entries(TEMPLATES).map(([k, t]) => h('div.ch-saved__row',
             h('a.ch-saved__open', { href: mailtoFor(c, k, ctx?.user), on: { click: () => { pop.close(); offerLog('email', `${t.label} sent`); } } }, h('strong', t.label), h('small', t.subject(c)))))),
-            h('small.dim', `To ${c.agent_email}${c.agent_ops_email || agentCc() ? ` · cc ${[c.agent_ops_email, agentCc()].filter(Boolean).join(', ')}` : ''}`)), { className: 'ch-saved-pop' });
+            h('small.dim', `To ${emailList(c.agent_email).join(', ')}${c.agent_ops_email || agentCc() ? ` · cc ${emailList([c.agent_ops_email, agentCc()].filter(Boolean).join(';')).join(', ')}` : ''}`)), { className: 'ch-saved-pop' });
     };
     const phone = c.agent_mobile || c.agent_phone;
     return h('span.ag-actions',

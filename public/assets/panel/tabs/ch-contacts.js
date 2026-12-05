@@ -5,7 +5,7 @@ import { get, post, put, del } from '../core/api.js';
 import { modal, confirmBox } from '../core/ui.js';
 import { Grid, resetLayoutButton } from '../core/grid.js';
 import { live } from '../core/live.js';
-import { specForm } from '../chartering/ui.js';
+import { specForm, emailLinks } from '../chartering/ui.js';
 import { CONTACT_KINDS } from '../chartering/kb.js';
 import { FIXTURE_STATUS } from '../chartering/engine/fixtures.js';
 import { PURPOSES, STATUSES } from '../chartering/agents.js';
@@ -13,7 +13,7 @@ import { PURPOSES, STATUSES } from '../chartering/agents.js';
 const CAT = { owner: 'cat-blue', operator: 'cat-teal', charterer: 'cat-green', broker: 'cat-purple', agent: 'cat-orange', surveyor: 'cat-yellow', bunker: 'cat-brown', other: 'cat-gray' };
 const FORM = [
     ['kind', 'Role', 'select', CONTACT_KINDS], ['company', 'Company', 'text'], ['person', 'Person', 'text'], ['region', 'Region', 'text'],
-    ['email', 'E-mail', 'text'], ['phone', 'Phone', 'text'], ['port', 'Port(s)', 'text'], ['website', 'Website', 'text'],
+    ['email', 'E-mail', 'email'], ['phone', 'Phone', 'text'], ['port', 'Port(s)', 'text'], ['website', 'Website', 'text'],
     ['notes', 'Notes', 'textarea', { span: 4 }],
 ];
 const fold = (s) => String(s ?? '').toLocaleLowerCase('en').replace(/\b(ltd|limited|inc|sa|s\.a\.|co|llc|gmbh|as|a\.s\.|corp|corporation|shipping|maritime)\b\.?/g, '').replace(/[^a-z0-9ğüşöçı]+/g, ' ').trim();
@@ -46,7 +46,7 @@ export async function mount(el, ctx, param) {
             columns: [
                 { key: 'company', label: 'Company', width: 200, render: (r) => h('b', r.company ?? '') },
                 { key: 'person', label: 'Person', width: 160 },
-                { key: 'email', label: 'E-mail', width: 210, render: (r) => (r.email ? h('a', { href: `mailto:${r.email}`, on: { click: (e) => e.stopPropagation() } }, r.email) : '') },
+                { key: 'email', label: 'E-mail', width: 210, render: (r) => (r.email ? emailLinks(r.email) : '') },
                 { key: 'phone', label: 'Phone', width: 140, render: (r) => (r.phone ? h('a', { href: `tel:${r.phone.replace(/[^\d+]/g, '')}`, on: { click: (e) => e.stopPropagation() } }, r.phone) : '') },
                 { key: 'region', label: 'Region', width: 130 },
                 { key: 'port', label: 'Port(s)', width: 150 },
