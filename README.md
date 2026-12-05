@@ -269,6 +269,24 @@ Bu kurulumda (`'instance' => ['mode' => 'chartering']`):
 
 **Güncelleme:** GitHub'a push → her sunucuda ayrı ayrı *Update from Remote* → *Deploy HEAD Commit*.
 
+**Veri taşıma (Chartering Desk → hesap menüsü → Data transfer, yalnızca yönetici;** `modules/chartering_transfer.php`,
+`chartering/transfer.js`): bir Desk'in bütün Chartering verisini başka bir Desk'e taşır — bütün `ch_*` tabloları
+(kullanılmayan `ch_vessel_specs` hariç), `ch_` ile başlayan ayarlar (SOF anteti, logo, varsayılan şablon, AIS / HandyBulk
+ayarları), Chartering bölümlerinin History kayıtları ve hücre notları, `storage/sof-files`. Operasyon panelinin verisi,
+kullanıcılar ve oturumlar taşınmaz; tarayıcıda saklanan küçük tercihler (uyarı eşikleri, varsayılan CC) de taşınmaz.
+
+1. Kaynakta (ör. yasinchelenk.com/chartering) **Create transfer code** — 30 dakika geçerli, tek kullanımlık (yalnızca SHA-256'sı saklanır).
+2. Hedefte (ör. poseidon) kaynak adresi + kod → **Fetch & preview**: hedef sunucu veriyi kaynaktan kendisi çeker
+   (`POST /api/chartering/transfer/export`, `X-Transfer-Code` başlığı), dosyayı baştan sona okuyup her tablonun satır sayısı
+   ve SHA-256 özetini doğrular, tablo tablo "gelen / burada şu an" gösterir. Alternatif: kaynakta **Download export file**,
+   hedefte yükle (`upload_max_filesize` sınırı).
+3. **Import — replace**: hedef önce yedeklenir (`storage/backups/panel-….sqlite`), tek işlemde Chartering verisi silinir ve
+   dosyadakiyle yazılır (değerler saklama sınıflarıyla birebir: INTEGER / REAL / TEXT / BLOB), her tablo veritabanından yeniden
+   okunup özetle karşılaştırılır, yabancı anahtarlar kontrol edilir; tek bir fark bile her şeyi geri alır. Aynı dosyayı tekrar
+   içe aktarmak aynı sonucu verir (History / notlar çoğalmaz).
+
+Test: `php bin/chartering-transfer-tests.php` (iki geçici veritabanı; eksik satır, yarım dosya, tablo tablo karşılaştırma).
+
 ## Canlıya alırken
 
 - Document root `public/` olmalı (ya da yukarıdaki kök `.htaccess` yönlendirmesi); `storage/` web'den erişilemez olmalı (`storage/.htaccess`).

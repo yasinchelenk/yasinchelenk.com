@@ -1023,6 +1023,9 @@ table.ch-mini th { text-align: left; color: var(--dim); font-weight: 600; paddin
 table.ch-mini thead th { font-size: 11.5px; }
 table.ch-mini td { padding: 2px 3px; }
 table.ch-mini input { width: 100%; min-width: 52px; padding: 4px 6px; }
+table.ch-transfer .r { text-align: right; font-variant-numeric: tabular-nums; }
+table.ch-transfer .c { text-align: center; }
+table.ch-transfer tbody tr + tr td { border-top: 1px solid var(--row-line); }
 .ch-route { display: grid; gap: 6px; }
 .ch-route-row { border: 1px solid var(--row-line); border-left: 3px solid var(--cat); border-radius: 7px; padding: 6px 8px 8px; background: var(--soft); }
 .ch-route-row__head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
