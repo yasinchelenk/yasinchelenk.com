@@ -76,17 +76,16 @@ function ch_dn_items(mixed $v): array
         $desc = mb_substr(trim((string) ($it['desc'] ?? '')), 0, 400);
         $days = $num($it['days'] ?? null);
         $daily = $num($it['daily'] ?? null);
+        // amount: a fixed amount as typed (kept); value: what the line is worth (fixed amount, else qty × rate)
         $amount = $num($it['amount'] ?? null);
-        if ($type === 'line' && $amount === null && $days !== null && $daily !== null) {
-            $amount = round($days * $daily, 2);
-        }
-        if ($desc === '' && $amount === null) {
+        $value = $amount ?? ($days !== null && $daily !== null ? round($days * $daily, 2) : null);
+        if ($desc === '' && $value === null) {
             continue;
         }
         $row = ['type' => $type, 'desc' => $desc];
         if ($type === 'line') {
-            $row += ['days' => $days, 'unit' => mb_substr(trim((string) ($it['unit'] ?? '')), 0, 20), 'daily' => $daily, 'amount' => $amount];
-            $total += (float) $amount;
+            $row += ['days' => $days, 'unit' => mb_substr(trim((string) ($it['unit'] ?? '')), 0, 20), 'daily' => $daily, 'amount' => $amount, 'value' => $value];
+            $total += (float) $value;
         }
         $out[] = $row;
     }
@@ -435,7 +434,8 @@ function ch_dn_pdf(array $dn): string
                 $days = $it['days'] ?? null;
                 $pdf->text($cDays, $y, $days === null ? '' : trim(ch_dn_qty((float) $days) . ' ' . ($it['unit'] ?? '')), 7.5, true, 'R', $navy);
                 $pdf->text($cDaily, $y, ($it['daily'] ?? null) === null ? '' : number_format((float) $it['daily'], 2, '.', ','), 7.5, true, 'R', $navy);
-                $pdf->text($R, $y, ch_dn_money(isset($it['amount']) ? (float) $it['amount'] : null, $cur), 8, true, 'R', $navy);
+                $v = $it['value'] ?? $it['amount'] ?? (isset($it['days'], $it['daily']) ? (float) $it['days'] * (float) $it['daily'] : null);
+                $pdf->text($R, $y, ch_dn_money($v === null ? null : (float) $v, $cur), 8, true, 'R', $navy);
             }
             $y += 12;
         }
@@ -520,9 +520,10 @@ function ch_dn_sheets(array $dn): array
         } else {
             $days = $it['days'] ?? null;
             $daily = $it['daily'] ?? null;
-            $f = $days !== null && $daily !== null ? "D{$n}*E{$n}" : null;
+            $fixed = ($it['amount'] ?? null) !== null;
+            $f = !$fixed && $days !== null && $daily !== null ? "D{$n}*E{$n}" : null;
             $rows[] = [mb_strtoupper((string) $it['desc']), '', '', $days === null ? '' : ['v' => (float) $days, 's' => 'qty'], $daily === null ? '' : ['v' => (float) $daily, 's' => 'money'],
-                ['v' => (float) ($it['amount'] ?? 0), 's' => 'money', 'f' => $f]];
+                ['v' => (float) ($it['value'] ?? $it['amount'] ?? 0), 's' => 'money', 'f' => $f]];
         }
     }
     $last = count($rows);
