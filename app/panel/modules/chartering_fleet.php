@@ -23,6 +23,12 @@ const CH_FLEET_FIELDS = [
     'hs_off' => 'bool', 'hs_done_until' => 'int',
     // Migration 136: restart points of the hire periods [{no, from, every, reason}] (chartering_fleet_hire.php)
     'hs_schedule' => 'json',
+    // Migration 137: CP speed & consumption warranty (chartering_noon.php)
+    'perf_kn' => 'num', 'perf_fo' => 'num', 'perf_go' => 'num', 'perf_note' => 'text',
+    // Migration 138: flag (debit notes, chartering_debit.php)
+    'flag' => 'text',
+    // Migration 140: open position offered to the market (chartering_open.php): where / when the vessel opens, spec line
+    'open_port' => 'upper', 'open_from' => 'date', 'open_to' => 'date', 'open_note' => 'text', 'open_specs' => 'text', 'open_hide' => 'bool',
 ];
 
 const CH_FLEET_VOYAGE_FIELDS = [
@@ -192,6 +198,15 @@ entity_define('ch_fleet', [
         foreach (rows('SELECT id FROM ch_port_calls WHERE fleet_id = ?', [$row['id']]) as $c) {
             ent_delete('ch_port_call', (int) $c['id']);
         }
+        // Noon reports and debit notes — chartering_noon.php, chartering_debit.php (follow-ups / claims only lose the link)
+        foreach (rows('SELECT id FROM ch_noon_reports WHERE fleet_id = ?', [$row['id']]) as $n) {
+            ent_delete('ch_noon_report', (int) $n['id']);
+        }
+        foreach (rows('SELECT id FROM ch_debit_notes WHERE fleet_id = ?', [$row['id']]) as $n) {
+            ent_delete('ch_debit_note', (int) $n['id']);
+        }
+        q('UPDATE ch_followups SET fleet_id = NULL WHERE fleet_id = ?', [$row['id']]);
+        q('UPDATE ch_claims SET fleet_id = NULL WHERE fleet_id = ?', [$row['id']]);
     },
 ]);
 

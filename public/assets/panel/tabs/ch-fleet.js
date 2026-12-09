@@ -10,6 +10,11 @@ import { fmt, usd, specForm, kvList, tidyEmails } from '../chartering/ui.js';
 import { PURPOSES, PDA, FDA, statusBadge, isActive, nextTime, hoursTo, callIssues, contactButtons, agentCell, callEditor, loadPorts, agentCc } from '../chartering/agents.js';
 import { normPort } from '../chartering/engine/matching.js';
 import { hireAlerts, nextCell, hireSection, track as hireTrack } from './ch-fleet-hire.js';
+import { noonSection, pasteDialog as noonPaste } from '../chartering/noonui.js';
+import { fmtPos } from '../chartering/engine/noon.js';
+import { debitSection } from '../chartering/debitui.js';
+import { followupsBox } from '../chartering/followups.js';
+import { openPositionsDialog } from '../chartering/openpos.js';
 
 const STATUS_OPTS = [['on_hire', 'On hire'], ['open', 'Open'], ['drydock', 'Dry dock'], ['idle', 'Idle / lay-up']];
 const STATE = {
@@ -21,7 +26,7 @@ const FORM = [
     ['imo', 'IMO', 'text'], ['vessel_type', 'Type', 'text'], ['status', 'Status (empty = automatic)', 'select', { '': 'Automatic', ...Object.fromEntries(STATUS_OPTS) }], ['next_dd', 'Next dry dock', 'date'],
     ['charterers', 'Charterers', 'text', { span: 2 }], ['cp_date', 'CP date', 'date'], ['hire_rate', 'CP hire (USD/day)', 'num'],
     ['delivery_date', 'Delivery', 'date'], ['delivery_time', 'Delivery time (GMT)', 'text'], ['delivery_place', 'Delivery place', 'text'], ['hire_days', 'Hire paid every (days)', 'int'],
-    ['period', 'Period', 'text', { span: 4 }],
+    ['period', 'Period', 'text', { span: 3 }], ['flag', 'Flag', 'text'],
     ['redel_min', 'Min redelivery', 'date'], ['redel_max', 'Max redelivery', 'date'], ['redel_place', 'Redelivery range', 'text', { span: 2 }],
     ['notes', 'Notes', 'textarea', { span: 4 }],
 ];
@@ -174,11 +179,14 @@ export async function mount(el, ctx, param) {
     let calls = [];          // active port calls of every vessel (chartering/agents.js)
     let tzOf = () => null;   // port → time zone, once Ports has loaded
     let onlyIssues = store.get('ch_fleet_calls_issues', false);
+    let noonLatest = new Map(); // fleet_id → { last, pos, rob, count } (chartering/noonui.js)
+    let fuBox = null;           // "Waiting on us" (chartering/followups.js)
     const canEdit = ctx.allowed('ch-fleet');
     const body = h('div.fl');
 
     async function load() {
-        const [fleet, active] = await Promise.all([get('chartering/fleet'), get('chartering/port-calls').catch(() => [])]);
+        const [fleet, active, latest] = await Promise.all([get('chartering/fleet'), get('chartering/port-calls').catch(() => []), get('chartering/noon-reports/latest').catch(() => [])]);
+        noonLatest = new Map(latest.map((x) => [Number(x.fleet_id), x]));
         list = fleet.map((f) => ({ ...f, last_voyage: typeof f.last_voyage === 'string' ? JSON.parse(f.last_voyage) : f.last_voyage, addenda: addendaOf(f) }));
         calls = active;
         if (current) await openVessel(current.fleet.id, { keep: true });
@@ -279,6 +287,19 @@ export async function mount(el, ctx, param) {
                     return h('span.ag-cell', h('button.ch-link', { type: 'button', title: 'Liman çağrısını aç', on: { click: (e) => { e.stopPropagation(); editCall(c); } } }, c.port),
                         nt ? h('small.dim', ` ${nt.label} ${relShort(hoursTo(nt.at, tzOf(c.port)))}`) : null, ' ',
                         c.agent_company ? h('small', c.agent_company) : h('small.ag-missing', 'no agent'), ' ', contactButtons(c, { ctx, canEdit, onChange: reloadCalls, compact: true }));
+                } },
+            { key: 'last_report', label: 'Last report', width: 210, title: 'Kaptanın son noon / COSP / EOSP raporu (Noon reports)',
+                sortValue: (r) => noonLatest.get(Number(r.id))?.last?.at_utc ?? '',
+                render: (r) => {
+                    const x = noonLatest.get(Number(r.id));
+                    if (!x?.last) return canEdit ? h('button.ch-link.dim', { type: 'button', on: { click: (e) => { e.stopPropagation(); noonPaste({ fleet: r, onSaved: load }); } } }, '+ report') : '';
+                    const l = x.last;
+                    const at = l.at_utc ?? l.at_lt;
+                    const hrs = l.at_utc ? (Date.now() - Date.parse(l.at_utc.replace(' ', 'T') + ':00Z')) / 3600000 : null;
+                    return h('span.nr-cell', { title: [fmtPos(x.pos?.lat, x.pos?.lon), x.rob ? `ROB FO ${x.rob.fo_rob ?? '–'} / GO ${x.rob.go_rob ?? '–'}` : null, l.next_port && l.eta ? `ETA ${l.next_port} ${l.eta} ${l.eta_zone ?? ''}` : null].filter(Boolean).join('\n') },
+                        h('button.ch-link', { type: 'button', on: { click: (e) => { e.stopPropagation(); openVessel(r.id, { focus: 'noon' }); } } }, `${(l.kind ?? '').toUpperCase()} ${at ? at.slice(8, 10) + '-' + at.slice(5, 7) + ' ' + at.slice(11, 16) : ''}`),
+                        l.speed !== null && l.speed !== undefined ? h('small.dim', ` ${fmt(l.speed, 1)} kn`) : null,
+                        hrs !== null ? h('small' + (hrs > 30 ? '.red' : '.dim'), ` · ${hrs < 48 ? Math.round(hrs) + ' h' : Math.round(hrs / 24) + ' d'} ago`) : null);
                 } },
             { key: 'last_voyage', label: 'Last voyage', width: 230, render: (r) => { const v = r.last_voyage; return v ? h('span', { title: [v.voy_no, v.cargo, v.qty && fmt(v.qty, 0) + ' mt'].filter(Boolean).join(' · ') }, `${v.load_port ?? '?'} → ${v.disch_port ?? '?'}`, v.cargo ? h('small.dim', ` · ${v.cargo}`) : null) : h('span.dim', r.voyages ? '' : '—'); } },
             { key: 'notes', label: 'Notes', width: 200, popover: true, edit: { type: 'text' } },
@@ -396,9 +417,11 @@ export async function mount(el, ctx, param) {
         grid.setRows(rows);
         tlEl?.querySelector('.fl-tl')?.dispose?.();
         tlEl = list.length ? timeline() : null;
+        fuBox = list.length ? followupsBox({ canEdit, vessels: list, onOpenVessel: (id) => openVessel(id) }) : null;
         fill(body,
             toolbar(),
             list.length ? stats() : welcome(),
+            fuBox,
             list.length ? alertsBox() : null,
             list.length ? callsBoard() : null,
             list.length ? h('section.ch-sec.cat-blue', h('header.ch-sec__head.is-static', h('span.ch-sec__title', 'Employment'), h('span.ch-sec__badge', String(rows.length)),
@@ -419,6 +442,8 @@ export async function mount(el, ctx, param) {
             h('button.primary', { type: 'button', on: { click: () => newVessel() } }, '+ Vessel'),
             h('input.search-input', { type: 'search', placeholder: 'Vessel, charterers, port…', value: search, style: { width: '220px' },
                 on: { input: debounce((e) => { search = e.target.value; drawOverview(); body.querySelector('input[type=search]')?.focus(); }, 250) } }),
+            canEdit ? h('button', { type: 'button', title: 'Kaptanın noon / COSP / EOSP / günlük raporunu yapıştır — gemi rapordan bulunur', on: { click: () => noonPaste({ vessels: list, onSaved: load }) } }, '+ Noon report') : null,
+            h('button', { type: 'button', title: 'Açık tonaj listesi (broker’lara pozisyon maili)', on: { click: () => openPositionsDialog(list, { canEdit, user: ctx.user, onChange: debounce(load, 600) }) } }, 'Open positions…'),
             h('span.spacer'),
             h('button', { type: 'button', title: 'Özet sayfası + her gemi için sefer sayfası olan .xlsx dosyasını içe aktar', on: { click: () => fileInput.click() } }, 'Import Excel…'),
             h('button', { type: 'button', title: 'Aynı düzende Excel: özet sayfası + gemi başına sefer sayfası', on: { click: exportXlsx } }, 'Export Excel'));
@@ -479,6 +504,8 @@ export async function mount(el, ctx, param) {
         current = { fleet: f, voyages };
         drawDetail(keep);
         if (focus === 'hire') body.querySelector('.hs-sec')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        if (focus === 'noon') body.querySelector('.nr-sec')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        if (focus === 'debit') body.querySelector('.dn-sec')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
 
     function drawDetail(keep) {
@@ -557,7 +584,11 @@ export async function mount(el, ctx, param) {
                     current = null;
                     await load();
                 } }) } }, 'Delete vessel')),
-            charter, vesselCalls(f), addenda, hire, log);
+            charter, vesselCalls(f),
+            noonSection(f, { canEdit, ctx, calls: callsOf(f.id), onChange: reloadCalls }),
+            addenda, hire,
+            debitSection(f, { canEdit, ctx }),
+            log);
         if (keep) window.scrollTo(0, scroll);
     }
 
@@ -789,6 +820,9 @@ export async function mount(el, ctx, param) {
         live.on('ch_fleet_hire_statement', (c) => { if (!c.mine) reload(); }),
         live.on('ch_port_call', (c) => { if (!c.mine) reload(); }),
         live.on('ch_port_call_log', (c) => { if (!c.mine) reload(); }),
+        live.on('ch_noon_report', (c) => { if (!c.mine) reload(); }),
+        live.on('ch_debit_note', (c) => { if (!c.mine) reload(); }),
+        live.on('ch_followup', (c) => { if (!c.mine) fuBox?.reload?.(); }),
         live.on('ch_fleet_voyage', (c) => {
             if (c.mine) return;
             if (current && c.row && Number(c.row.fleet_id) === Number(current.fleet.id)) {

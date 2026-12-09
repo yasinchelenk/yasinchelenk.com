@@ -46,6 +46,15 @@ export async function mount(el, ctx, param) {
         ids.hire = null;
     }
 
+    // From Fleet → Noon reports → “Performance check”: the vessel's sea reports and its CP warranty
+    if (param?.perf) {
+        const p = param.perf;
+        kind = 'perf';
+        calc = { ...blank.perf(), name: p.name ?? '', vessel: p.vessel ?? '', warrantedKn: p.warrantedKn ?? null, warrantedIfo: p.warrantedIfo ?? null,
+            warrantedMgo: p.warrantedMgo ?? 0, hireRate: p.hireRate ?? null, reports: (p.reports ?? []).map((r) => ({ ...r })) };
+        ids.perf = null;
+    }
+
     const kindSeg = h('span');
     const left = h('div.ch-inputs');
     const right = h('div.ch-results');

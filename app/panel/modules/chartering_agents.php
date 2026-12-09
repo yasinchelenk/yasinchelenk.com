@@ -24,6 +24,8 @@ const CH_PORT_CALL_FIELDS = [
     'pda_amount' => 'num', 'pda_currency' => 'text', 'pda_status' => 'enum:none|requested|received|approved|funded',
     'fda_amount' => 'num', 'fda_status' => 'enum:none|pending|received|checked|paid',
     'notes' => 'text', 'last_contact_at' => 'datetime', 'last_contact_note' => 'text',
+    // Migration 139: pre-arrival checklist [{id, t, done, due, before_h, note, done_at, done_by}] (templates: chartering/checklists.js)
+    'checklist' => 'json',
 ];
 
 const CH_PORT_CALL_LOG_FIELDS = [
@@ -44,6 +46,72 @@ function chartering_migrate_128(PDO $pdo): void
     $pdo->exec("CREATE TABLE ch_port_call_log (id INTEGER PRIMARY KEY, call_id INTEGER NOT NULL REFERENCES ch_port_calls(id) ON DELETE CASCADE,\n"
         . $cols(CH_PORT_CALL_LOG_FIELDS, ['call_id']) . ",\ncreated_at TEXT, created_by TEXT, updated_at TEXT, updated_by TEXT)");
     $pdo->exec('CREATE INDEX idx_ch_port_call_log_call ON ch_port_call_log(call_id, at)');
+}
+
+function chartering_migrate_139(PDO $pdo): void
+{
+    $have = array_column($pdo->query('PRAGMA table_info(ch_port_calls)')->fetchAll(), 'name');
+    if (!in_array('checklist', $have, true)) {
+        $pdo->exec('ALTER TABLE ch_port_calls ADD COLUMN checklist TEXT');
+    }
+}
+
+/** Checklist as sent by the browser → clean JSON (null when empty). Done items keep who ticked them and when. */
+function ch_port_call_checklist_clean(mixed $v, ?string $old): ?string
+{
+    $list = is_string($v) ? json_decode($v, true) : $v;
+    if ($v !== null && $v !== '' && !is_array($list)) {
+        api_error('Kontrol listesi okunamadı.');
+    }
+    $prev = [];
+    foreach ((json_decode((string) $old, true) ?: []) as $o) {
+        if (is_array($o) && isset($o['id'])) {
+            $prev[(string) $o['id']] = $o;
+        }
+    }
+    $out = [];
+    foreach (array_slice(array_values(array_filter((array) $list, 'is_array')), 0, 80) as $i => $it) {
+        $t = mb_substr(trim((string) ($it['t'] ?? '')), 0, 300);
+        if ($t === '') {
+            continue;
+        }
+        $id = mb_substr((string) ($it['id'] ?? ('i' . ($i + 1))), 0, 40);
+        $done = !empty($it['done']);
+        $due = isset($it['due']) && $it['due'] !== '' && $it['due'] !== null ? (parse_date((string) $it['due']) ?? api_error("Tarih okunamadı: {$it['due']}")) : null;
+        $row = ['id' => $id, 't' => $t, 'done' => $done, 'due' => $due,
+            'before_h' => isset($it['before_h']) && is_numeric($it['before_h']) ? (int) $it['before_h'] : null,
+            'note' => mb_substr(trim((string) ($it['note'] ?? '')), 0, 500) ?: null, 'src' => mb_substr((string) ($it['src'] ?? ''), 0, 20) ?: null];
+        if ($done) {
+            $was = $prev[$id] ?? null;
+            $row['done_at'] = !empty($was['done']) ? ($was['done_at'] ?? null) : date('Y-m-d H:i');
+            $row['done_by'] = !empty($was['done']) ? ($was['done_by'] ?? null) : actor()['name'];
+        }
+        $out[] = $row;
+    }
+
+    return $out ? json_encode($out, JSON_UNESCAPED_UNICODE) : null;
+}
+
+/** Open checklist items of the active calls with their due date (given, or ETA − before_h) — for the deadline centre. */
+function ch_port_call_checklist_due(): array
+{
+    $out = [];
+    foreach (rows('SELECT c.id, c.fleet_id, c.port, c.eta, c.checklist, f.vessel FROM ch_port_calls c JOIN ch_fleet f ON f.id = c.fleet_id WHERE c.checklist IS NOT NULL AND c.' . CH_PORT_CALL_ACTIVE) as $c) {
+        foreach ((json_decode((string) $c['checklist'], true) ?: []) as $it) {
+            if (!is_array($it) || !empty($it['done'])) {
+                continue;
+            }
+            $due = $it['due'] ?? null;
+            if (!$due && !empty($c['eta']) && isset($it['before_h']) && $it['before_h'] !== null) {
+                $due = date('Y-m-d', strtotime("{$c['eta']} -" . (int) $it['before_h'] . ' hours'));
+            }
+            if ($due) {
+                $out[] = ['date' => $due, 'title' => (string) $it['t'], 'detail' => "{$c['vessel']} · {$c['port']}", 'fleet_id' => (int) $c['fleet_id'], 'call_id' => (int) $c['id']];
+            }
+        }
+    }
+
+    return $out;
 }
 
 /** The latest contact of a call, written onto the call so the boards can show "last contact 2 d ago" without a join. */
@@ -81,6 +149,9 @@ entity_define('ch_port_call', [
             if (!empty($m[$a]) && !empty($m[$b]) && $m[$a] > $m[$b]) {
                 api_error(strtoupper($a) . ' ' . strtoupper($b) . '’den sonra olamaz.');
             }
+        }
+        if (array_key_exists('checklist', $d)) {
+            $d['checklist'] = ch_port_call_checklist_clean($d['checklist'], $before['checklist'] ?? null);
         }
         // Düz adres ya da Outlook'tan kopyalanan "'Ad Soyad' <adres>; …" biçimi → "adres; adres"
         foreach (['agent_email' => 'E-mail', 'agent_ops_email' => 'Ops e-mail'] as $k => $label) {

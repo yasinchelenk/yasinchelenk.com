@@ -21,7 +21,8 @@ const PIPE = [
     ['closed', 'Closed / failed', 'cat-gray', ['closed', 'failed']],
 ];
 const KIND = { laycan: 'Laycan', cancelling: 'Cancelling', notice: 'ETA notice', subs: 'Subjects', freight: 'Freight', time_bar: 'Time bar', task: 'Task', hire: 'Hire', redelivery: 'Redelivery',
-    redel_notice: 'Redelivery notice', cert: 'Certificate', drydock: 'Dry dock', hire_statement: 'Hire statement', receivable: 'To collect', payable: 'To pay', voyage: 'Voyage' };
+    redel_notice: 'Redelivery notice', cert: 'Certificate', drydock: 'Dry dock', hire_statement: 'Hire statement', receivable: 'To collect', payable: 'To pay', voyage: 'Voyage',
+    checklist: 'Port checklist', followup: 'Follow-up', debit_note: 'Debit note', claim: 'Claim' };
 const KIND_V1 = ['laycan', 'cancelling', 'notice', 'subs', 'freight', 'time_bar', 'task', 'hire', 'redelivery', 'redel_notice', 'cert', 'drydock', 'hire_statement'];
 
 const FORM = [
@@ -307,8 +308,8 @@ export async function mount(el, ctx, param) {
             shown.length ? h('div.ch-scroll', h('table.ch-table',
                 h('thead', h('tr', ['Date', '', 'Kind', 'What', 'Fixture / detail', ''].map((x) => h('th', x)))),
                 h('tbody', shown.map((x) => h('tr', h('td', fmtDate(x.date)), h('td', dueBadge(x.date)), h('td', KIND[x.kind] ?? x.kind), h('td', h('b', x.title)), h('td', x.detail),
-                    h('td', h('button.tiny', { type: 'button', on: { click: () => (x.tab === 'ch-fixtures' ? openFixture(x.id) : ctx.open(x.tab, ['ch-fleet', 'ch-ops', 'ch-accounts'].includes(x.tab) && x.id ? { openId: x.id } : undefined)) } }, 'Open'))))))) : h('p.dim', 'Önümüzdeki 90 günde iş yok.'),
-            h('p.dim', 'Laycan, cancelling, ETA notice’ları, navlun vadesi, kontrol listesi görevleri, claim time bar’ları, hire ödemeleri ve Fleet’teki redelivery / dry dock tarihleri. Market sekmesindeki “Upcoming” kartı da buradan beslenir.'));
+                    h('td', h('button.tiny', { type: 'button', on: { click: () => (x.tab === 'ch-fixtures' ? openFixture(x.id) : ctx.open(x.tab, ['ch-fleet', 'ch-ops', 'ch-accounts', 'ch-claims'].includes(x.tab) && x.id ? { openId: x.id } : undefined)) } }, 'Open'))))))) : h('p.dim', 'Önümüzdeki 90 günde iş yok.'),
+            h('p.dim', 'Laycan, cancelling, ETA notice’ları, navlun vadesi, kontrol listesi görevleri, claim time bar’ları, hire ödemeleri, Fleet’teki redelivery / dry dock tarihleri, liman ön hazırlık listeleri, cevap bekleyen mailler, vadesi gelen debit note’lar ve Claims dosyaları. Market sekmesindeki “Upcoming” kartı da buradan beslenir.'));
     }
 
     // ------------------------------------------------------------ Mount

@@ -1673,3 +1673,67 @@ button.ch-mon-alertpop__row { display: grid !important; justify-items: start !im
 table.ch-mon-evtable td { vertical-align: middle; white-space: nowrap; }
 table.ch-mon-evtable td:nth-last-child(4) { white-space: normal; min-width: 160px; }
 table.ch-mon-evtable tr.is-done td { opacity: .6; }
+
+/* ---------------------------------------------------------------- Chartering Desk · Dec 2026 additions */
+.cat-red { --cat: var(--red); --soft: #fdf3f1; --pill: #fde2de; --ink: #a3291c; }
+span.green { color: var(--green); }
+
+/* Noon reports (chartering/noonui.js) */
+.nr-dialog { display: grid; gap: 8px; }
+.nr-dialog .toolbar input { flex: 1; min-width: 260px; }
+textarea.nr-paste { width: 100%; font: 12px/1.45 ui-monospace, Consolas, monospace; resize: vertical; }
+.nr-preview .notice { margin-bottom: 6px; }
+.nr-perf { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 8px 0; padding: 8px 10px; background: var(--cat-blue-soft); border-radius: 8px; }
+.nr-perf > .ch-grid { flex: 1; min-width: 520px; }
+table.nr-table td { font-variant-numeric: tabular-nums; }
+table.nr-table tr.nr-row { cursor: pointer; }
+table.nr-table tr.is-cosp td, table.nr-table tr.is-eosp td { background: var(--cat-green-soft); }
+.nr-cell .ch-link { font-variant-numeric: tabular-nums; }
+.nr-raw pre { max-height: 300px; overflow: auto; white-space: pre-wrap; }
+
+/* Debit notes (chartering/debitui.js) */
+.dn-editor h4 { margin: 12px 0 4px; color: var(--navy); }
+table.dn-table td { vertical-align: middle; }
+table.dn-table tr.is-heading input { font-weight: 700; }
+table.dn-table tr.is-note input { font-size: 12px; color: var(--dim); }
+table.dn-table tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
+.dn-amt { font-variant-numeric: tabular-nums; }
+table.dn-list tr.is-late td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+.dn-eua { display: grid; gap: 8px; }
+.dn-eua__out p { margin: 4px 0; }
+
+/* Port call checklist (chartering/agents.js + checklists.js) */
+.ag-check { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; display: grid; gap: 6px; }
+.ag-check__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ag-check__tpl { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ag-check__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 13px; max-height: 320px; overflow: auto; }
+.ag-check__list li { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; padding: 2px 4px; border-radius: 4px; }
+.ag-check__list li.is-done span { color: var(--dim); text-decoration: line-through; }
+.ag-check__list li.is-late { background: #fdf0ee; }
+.ag-check__note { font-size: 12px; }
+
+/* Follow-ups (chartering/followups.js) */
+.fu-box { margin-bottom: 10px; }
+table.fu-table tr.is-high td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+table.fu-table tr.is-snoozed td { color: var(--dim); }
+.fu-subject { max-width: 520px; }
+.fu-ask { font-size: 12px; color: var(--dim); margin-top: 2px; white-space: pre-wrap; }
+
+/* Open positions (chartering/openpos.js) */
+.op-dialog { display: grid; gap: 8px; }
+table.op-table tr.is-off td { color: var(--dim); }
+table.op-table input[type=text] { font-size: 12px; }
+textarea.op-text { width: 100%; font: 12px/1.45 ui-monospace, Consolas, monospace; }
+
+/* Claims (tabs/ch-claims.js) */
+.cl { display: grid; gap: 10px; }
+table.cl-table tr.cl-row { cursor: pointer; }
+table.cl-table tr.is-late td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+.cl-ev-add { display: grid; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.cl-ev-add > button { justify-self: start; }
+.cl-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 13px; }
+.cl-timeline li { padding: 4px 6px; border-left: 3px solid var(--line); }
+.cl-timeline li.is-mail_in { border-left-color: var(--green); } .cl-timeline li.is-mail_out { border-left-color: var(--accent); }
+.cl-timeline li.is-payment { border-left-color: var(--cat-purple); } .cl-timeline li.is-deadline { border-left-color: var(--red); }
+.cl-timeline__when { font-variant-numeric: tabular-nums; color: var(--dim); }
+table.dn-table td:nth-child(2) { width: 46%; min-width: 320px; }
