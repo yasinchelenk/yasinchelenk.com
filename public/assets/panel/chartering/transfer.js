@@ -7,7 +7,8 @@ import { modal, notice, confirmBox } from '../core/ui.js';
 
 const LABELS = {
     ch_fleet: 'Fleet · vessels', ch_fleet_addenda: 'Fleet · CP addenda', ch_fleet_voyages: 'Fleet · voyage log', ch_fleet_hire_statements: 'Fleet · hire statements',
-    ch_port_calls: 'Fleet · port calls', ch_port_call_log: 'Fleet · port call contact log', ch_fixtures: 'Fixtures', ch_fixture_tasks: 'Fixtures · checklist',
+    ch_port_calls: 'Fleet · port calls', ch_noon_reports: 'Fleet · noon / position reports', ch_debit_notes: 'Fleet · debit notes', ch_followups: 'Fleet · follow-ups',
+    ch_claims: 'Claims', ch_claim_events: 'Claims · timeline', ch_port_call_log: 'Fleet · port call contact log', ch_fixtures: 'Fixtures', ch_fixture_tasks: 'Fixtures · checklist',
     ch_templates: 'Fixtures · document templates', ch_estimates: 'Voyage estimates / relets', ch_vessel_profiles: 'Voyage · vessel profiles',
     ch_voyages: 'Operations · voyages', ch_voyage_milestones: 'Operations · milestones', ch_ledger: 'Accounts · ledger', ch_sofs: 'SOF', ch_sof_files: 'SOF · attachments',
     ch_sof_templates: 'SOF · templates', ch_sof_events: 'SOF · event dictionary', ch_laytime_calcs: 'Laytime & demurrage', ch_tc_calcs: 'TC Desk',
