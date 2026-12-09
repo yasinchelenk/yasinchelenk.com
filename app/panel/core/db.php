@@ -153,6 +153,18 @@ function panel_migrations(): array
         135 => 'chartering_migrate_135',
         // Fleet · hire statements: dönemlerin yeniden başladığı noktalar (off-hire, yeniden teslim, charterers’la anlaşılan kayma)
         136 => 'chartering_migrate_136',
+        // Chartering · Fleet: noon / COSP / EOSP / port reports per vessel, CP speed & consumption warranty on the vessel
+        137 => 'chartering_migrate_137',
+        // Chartering · Fleet: owners' debit notes to charterers (EUAs, crew lashing / reefer bonus, C/V/E …) and the vessel's flag
+        138 => 'chartering_migrate_138',
+        // Chartering · Fleet · Port calls: pre-arrival checklist per call (country templates)
+        139 => 'chartering_migrate_139',
+        // Chartering · Fleet: open position of each vessel for the market (port, dates, spec line)
+        140 => 'chartering_migrate_140',
+        // Chartering · Follow-ups: mails waiting for our answer / action
+        141 => 'chartering_migrate_141',
+        // Chartering · Claims: claim / P&I case files with their timeline
+        142 => 'chartering_migrate_142',
     ];
 }
 

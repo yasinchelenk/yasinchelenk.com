@@ -6,6 +6,7 @@ import { get, post, put, del } from '../core/api.js';
 import { modal, popover, confirmBox } from '../core/ui.js';
 import { specForm, emailList } from './ui.js';
 import { normPort } from './engine/matching.js';
+import { TEMPLATES as CHECK_TEMPLATES, templatesFor, itemsOf, dueOf, checklistState } from './checklists.js';
 
 export const PURPOSES = { load: 'Loading', disch: 'Discharging', load_disch: 'Load & disch', bunker: 'Bunkering', transit: 'Transit / canal', repair: 'Repair / dry dock', crew: 'Crew change', other: 'Other' };
 export const STATUSES = {
@@ -83,6 +84,11 @@ export function callIssues(c, tz) {
     if (['arrived', 'alongside'].includes(c.status) && (sinceContact === null || sinceContact > 24)) out.push({ level: 'amber', text: sinceContact === null ? 'no contact logged' : `no contact for ${Math.round(sinceContact / 24) || 1} d` });
     if (c.status === 'alongside' && c.etd && hoursTo(c.etd, tz) < -6) out.push({ level: 'amber', text: 'ETD passed — sailed?' });
     if (c.status === 'sailed' && c.atd && hoursTo(c.atd, tz) < -14 * 24 && !['received', 'checked', 'paid'].includes(c.fda_status)) out.push({ level: 'amber', text: 'FDA outstanding' });
+    if (isActive(c) && c.status !== 'sailed' && c.checklist) {
+        const s = checklistState(c);
+        if (s.overdue) out.push({ level: 'red', text: `${s.overdue} checklist item${s.overdue > 1 ? 's' : ''} overdue` });
+        else if (s.dueSoon) out.push({ level: 'amber', text: `${s.dueSoon} checklist item${s.dueSoon > 1 ? 's' : ''} due` });
+    }
     return out;
 }
 
@@ -247,18 +253,53 @@ export async function callEditor(call, { ctx, vessels = [], onSaved, canEdit = t
     };
     const drawForm = () => {
         const spec = FORM.map((f) => (f[2] === 'spacer' ? null : f)).filter(Boolean);
-        const form = specForm(w, spec, { cols: 4, onChange: () => {} });
+        // ETA / purpose / country change the checklist's due dates and suggested templates
+        const form = specForm(w, spec, { cols: 4, onChange: () => drawCheck() });
         const portInput = form.querySelector('input');
         portInput.setAttribute('list', 'ag-port-list');
         portInput.addEventListener('change', () => {
             const p = portOf(w.port);
             if (p?.country && !w.country) { w.country = p.country; }
             drawForm();
+            drawCheck();
         });
         fill(formBox, form);
         drawSuggest();
     };
     drawForm();
+
+    // Pre-arrival checklist (chartering/checklists.js): items ticked here, due dates follow the ETA
+    w.checklist = checklistState(w).list.map((x) => ({ ...x }));
+    const checkBox = h('div.ag-check');
+    const drawCheck = () => {
+        const st = checklistState(w);
+        const today = new Date().toISOString().slice(0, 10);
+        const addTpl = (k) => { w.checklist.push(...itemsOf(k, w.checklist)); drawCheck(); };
+        const suggested = templatesFor(w);
+        const newItem = h('input', { type: 'text', placeholder: 'Add an item…', on: { keydown: (e) => {
+            if (e.key !== 'Enter' || !e.target.value.trim()) return;
+            e.preventDefault();
+            w.checklist.push({ id: `m-${Date.now().toString(36)}`, t: e.target.value.trim(), done: false, due: null, before_h: null, note: null, src: 'manual' });
+            drawCheck();
+        } } });
+        fill(checkBox,
+            h('div.ag-check__head', h('strong', `Pre-arrival checklist${st.total ? ` (${st.done}/${st.total})` : ''}`),
+                st.overdue ? h('span.ch-badge.red', `${st.overdue} overdue`) : null, h('span.spacer'),
+                canEdit ? h('span.ag-check__tpl', h('span.dim', 'Add:'), suggested.map((k) => h('button.tiny', { type: 'button', title: `${CHECK_TEMPLATES[k].items.length} items`, on: { click: () => addTpl(k) } }, CHECK_TEMPLATES[k].label)),
+                    h('select', { on: { change: (e) => { if (e.target.value) addTpl(e.target.value); e.target.value = ''; } } }, h('option', { value: '' }, 'Other template…'),
+                        Object.entries(CHECK_TEMPLATES).filter(([k]) => !suggested.includes(k)).map(([k, t]) => h('option', { value: k }, t.label)))) : null),
+            w.checklist.length ? h('ul.ag-check__list', w.checklist.map((it, i) => {
+                const due = dueOf(it, w);
+                return h('li' + (it.done ? '.is-done' : due && due < today ? '.is-late' : ''),
+                    h('label.check', h('input', { type: 'checkbox', checked: !!it.done, disabled: !canEdit, on: { change: (e) => { it.done = e.target.checked; drawCheck(); } } }), h('span', it.t)),
+                    due && !it.done ? h('small.dim', ` · by ${due.slice(8, 10)}-${due.slice(5, 7)}${it.before_h ? ` (ETA −${it.before_h} h)` : ''}`) : null,
+                    it.done && it.done_at ? h('small.dim', ` · ${it.done_by ?? ''} ${String(it.done_at).slice(8, 10)}-${String(it.done_at).slice(5, 7)}`) : null,
+                    it.note ? h('small.dim.ag-check__note', ` — ${it.note}`) : null,
+                    canEdit ? h('button.tiny.ghost', { type: 'button', title: 'Kaldır', on: { click: () => { w.checklist.splice(i, 1); drawCheck(); } } }, '✕') : null);
+            })) : h('p.dim', 'Liste boş. Ülkeye göre hazır şablonlardan ekleyin (ülke alanı ya da Ports’taki ülke) ya da kendi maddenizi yazın. Vadeler ETA’dan hesaplanır ve Deadlines’a düşer.'),
+            canEdit ? newItem : null);
+    };
+    drawCheck();
 
     const vesselPicker = !w.fleet_id ? h('label.ch-field', h('span.ch-field__label', 'Vessel (Fleet)'),
         h('select', { on: { change: (e) => { w.fleet_id = Number(e.target.value) || null; } } }, h('option', { value: '' }, '—'), vessels.map((v) => h('option', { value: v.id }, v.vessel)))) : null;
@@ -271,7 +312,7 @@ export async function callEditor(call, { ctx, vessels = [], onSaved, canEdit = t
     };
 
     modal({ title: call.id ? `${call.vessel ?? ''} / ${call.port}` : 'New port call', width: 1000,
-        body: h('div.ag-editor', list, vesselPicker, formBox, suggestBox,
+        body: h('div.ag-editor', list, vesselPicker, formBox, suggestBox, checkBox,
             ctx.allowed('ch-contacts') && canEdit ? h('div.toolbar', h('button.tiny', { type: 'button', title: 'Bu acenteyi Contacts’a “Agents” olarak kaydet', on: { click: () => saveContact().catch(() => {}) } }, 'Save agent to Contacts'),
                 h('span.dim', w.agent_contact_id ? 'linked to Contacts' : '')) : null,
             call.id ? await logList(call, { canEdit, onChange: onSaved }) : null),
@@ -285,6 +326,7 @@ export async function callEditor(call, { ctx, vessels = [], onSaved, canEdit = t
             canEdit ? { label: 'Save', primary: true, onClick: async () => {
                 if (!w.fleet_id) { toast('Gemi seçin.', 'error'); return false; }
                 const data = Object.fromEntries([...FORM_KEYS, 'agent_contact_id', 'fleet_id'].map((k) => [k, w[k] === undefined || w[k] === '' ? null : w[k]]));
+                data.checklist = w.checklist.length ? w.checklist : null;
                 if (call.id) await put(`chartering/port-calls/${call.id}`, data); else await post('chartering/port-calls', data);
                 toast('Liman çağrısı kaydedildi.');
                 onSaved?.();

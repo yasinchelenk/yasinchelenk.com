@@ -319,10 +319,37 @@ function ch_deadlines(int $days = 60): array
                 }
             }
         }
+        // Port calls: open pre-arrival checklist items (chartering_agents.php)
+        foreach (ch_port_call_checklist_due() as $c) {
+            if ($c['date'] <= $to) {
+                $items[] = ['kind' => 'checklist', 'date' => $c['date'], 'title' => $c['title'], 'detail' => $c['detail'], 'tab' => 'ch-fleet', 'id' => $c['fleet_id'], 'overdue' => $c['date'] < date('Y-m-d')];
+            }
+        }
+        // Follow-ups waiting for our answer, debit notes not paid by their due date (chartering_followups.php, chartering_debit.php)
+        foreach (rows("SELECT f.id, f.subject, f.ask, f.due, f.from_name, f.fleet_id, v.vessel FROM ch_followups f LEFT JOIN ch_fleet v ON v.id = f.fleet_id WHERE f.status = 'open' AND f.due IS NOT NULL AND f.due <= ?", [$to]) as $f) {
+            $items[] = ['kind' => 'followup', 'date' => $f['due'], 'title' => 'Reply / action: ' . mb_substr((string) ($f['ask'] ?: $f['subject']), 0, 90),
+                'detail' => trim(($f['vessel'] ? "{$f['vessel']} · " : '') . ($f['from_name'] ?? '')), 'tab' => 'ch-fleet', 'id' => $f['fleet_id'] ? (int) $f['fleet_id'] : null, 'overdue' => $f['due'] < date('Y-m-d')];
+        }
+        foreach (rows("SELECT d.id, d.dn_no, d.due_date, d.total, d.currency, d.bill_to, d.fleet_id, v.vessel FROM ch_debit_notes d JOIN ch_fleet v ON v.id = d.fleet_id WHERE d.status = 'sent' AND d.due_date IS NOT NULL AND d.due_date <= ?", [$to]) as $d) {
+            $items[] = ['kind' => 'debit_note', 'date' => $d['due_date'], 'title' => "Debit note {$d['dn_no']} due", 'detail' => trim("{$d['vessel']} · {$d['bill_to']} · {$d['currency']} " . number_format((float) $d['total'], 2)),
+                'tab' => 'ch-fleet', 'id' => (int) $d['fleet_id'], 'overdue' => $d['due_date'] < date('Y-m-d')];
+        }
         // New hire agreed in a CP addendum (e.g. on an extension)
         foreach (rows("SELECT a.fleet_id, a.add_no, a.effective_date, a.hire_rate, f.vessel FROM ch_fleet_addenda a JOIN ch_fleet f ON f.id = a.fleet_id WHERE a.hire_rate IS NOT NULL AND a.effective_date IS NOT NULL") as $a) {
             if ($in($a['effective_date'])) {
                 $items[] = ['kind' => 'hire', 'date' => $a['effective_date'], 'title' => 'New hire starts (addendum)', 'detail' => trim("{$a['vessel']} · USD " . number_format((float) $a['hire_rate'], 0) . "/day · {$a['add_no']}"), 'tab' => 'ch-fleet', 'id' => (int) $a['fleet_id']];
+            }
+        }
+    }
+    // Claims: time bars and the next action of every open case (chartering_claims.php)
+    if (izinli($user, 'ch-claims')) {
+        foreach (rows("SELECT id, ref, title, vessel, counterparty, time_bar, next_action, next_due FROM ch_claims WHERE status NOT IN ('settled', 'rejected', 'closed', 'withdrawn')") as $c) {
+            $detail = trim("{$c['ref']} · " . ($c['vessel'] ? "{$c['vessel']} · " : '') . ($c['counterparty'] ?? ''), ' ·');
+            if ($c['time_bar'] && $c['time_bar'] <= $to) {
+                $items[] = ['kind' => 'time_bar', 'date' => $c['time_bar'], 'title' => 'Claim time bar: ' . mb_substr((string) $c['title'], 0, 70), 'detail' => $detail, 'tab' => 'ch-claims', 'id' => (int) $c['id'], 'overdue' => $c['time_bar'] < date('Y-m-d')];
+            }
+            if ($c['next_due'] && $c['next_due'] <= $to) {
+                $items[] = ['kind' => 'claim', 'date' => $c['next_due'], 'title' => 'Claim: ' . mb_substr((string) ($c['next_action'] ?: $c['title']), 0, 80), 'detail' => $detail, 'tab' => 'ch-claims', 'id' => (int) $c['id'], 'overdue' => $c['next_due'] < date('Y-m-d')];
             }
         }
     }
