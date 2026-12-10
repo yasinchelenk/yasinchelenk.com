@@ -18,7 +18,7 @@ const PAGES = [
     'positions' => 'Positions', 'tasks' => 'Tasks', 'transits' => 'Transits', 'vessels' => 'Vessels',
     'customs' => 'Customs', 'cash' => 'Cash', 'supply' => 'Supply', 'talepname' => 'Petitions',
     'tariffs' => 'Tariffs', 'dues' => 'Dues & Payments', 'da' => 'Final DA', 'account' => 'Account', 'gecmis' => 'History',
-    'ch-market' => 'Chartering · Market Dashboard', 'ch-monitor' => 'Chartering · Position Monitor', 'ch-voyage' => 'Chartering · Voyage Estimator', 'ch-laytime' => 'Chartering · Laytime & Demurrage', 'ch-sof' => 'Chartering · SOF', 'ch-board' => 'Chartering · Tonnage & Cargo', 'ch-fixtures' => 'Chartering · Fixtures', 'ch-tc' => 'Chartering · TC Desk', 'ch-calc' => 'Chartering · Calculators', 'ch-ports' => 'Chartering · Ports & Distances', 'ch-kb' => 'Chartering · Knowledge Base', 'ch-contacts' => 'Chartering · Contacts', 'ch-fleet' => 'Chartering · Fleet', 'ch-ops' => 'Chartering · Voyage Operations', 'ch-accounts' => 'Chartering · Accounts', 'ch-claims' => 'Chartering · Claims',
+    'ch-market' => 'Chartering · Market Dashboard', 'ch-monitor' => 'Chartering · Position Monitor', 'ch-voyage' => 'Chartering · Voyage Estimator', 'ch-laytime' => 'Chartering · Laytime & Demurrage', 'ch-sof' => 'Chartering · SOF', 'ch-board' => 'Chartering · Tonnage & Cargo', 'ch-fixtures' => 'Chartering · Fixtures', 'ch-tc' => 'Chartering · TC Desk', 'ch-calc' => 'Chartering · Calculators', 'ch-ports' => 'Chartering · Ports & Distances', 'ch-kb' => 'Chartering · Knowledge Base', 'ch-contacts' => 'Chartering · Contacts', 'ch-fleet' => 'Chartering · Fleet', 'ch-ops' => 'Chartering · Voyage Operations', 'ch-accounts' => 'Chartering · Accounts', 'ch-claims' => 'Chartering · Claims', 'ch-status' => 'Chartering · Vessel Status (view only — crew / supply)',
 ];
 
 const USER_COLORS = [
@@ -157,6 +157,10 @@ function chartering_only(array $user): bool
  */
 function chartering_api_allowed(array $user, string $path): bool
 {
+    // Vessel Status-only account (crew / supply): its board and session only — none of the desk's "every session" routes
+    if (ch_view_only($user)) {
+        return (bool) preg_match(CH_VIEW_ONLY_API, $path);
+    }
     if (preg_match('#^/api/(chartering/|oturum/|live$|gecmis(/|$)|notlar$)#', $path)) {
         return true;
     }
