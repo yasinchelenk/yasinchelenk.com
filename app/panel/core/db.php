@@ -165,6 +165,8 @@ function panel_migrations(): array
         141 => 'chartering_migrate_141',
         // Chartering · Claims: claim / P&I case files with their timeline
         142 => 'chartering_migrate_142',
+        // Chartering · Fleet: yes/no columns (hs_off, open_hide) INTEGER on fresh installs too, so Data transfer verifies
+        143 => 'chartering_migrate_143',
     ];
 }
 
