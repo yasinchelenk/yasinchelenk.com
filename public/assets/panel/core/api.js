@@ -34,7 +34,11 @@ export async function api(method, path, body, opts = {}) {
 
     let res;
     try {
-        res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin' });
+        // PUT / PATCH / DELETE go as POST + X-HTTP-Method-Override: some hosts (IIS on Windows Plesk, i.e. Poseidon)
+        // refuse those methods with 405 before PHP sees them; core/router.php restores the real method.
+        const wire = ['PUT', 'PATCH', 'DELETE'].includes(method) ? 'POST' : method;
+        if (wire !== method) headers['X-HTTP-Method-Override'] = method;
+        res = await fetch(url, { method: wire, headers, body: payload, credentials: 'same-origin' });
     } catch {
         window.dispatchEvent(new CustomEvent('ops:baglanti', { detail: false }));
         if (!opts.quiet) toast('Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.', 'error');

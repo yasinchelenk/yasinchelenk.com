@@ -51,6 +51,13 @@ function is_undo_request(): bool
 
 function dispatch_api(string $method, string $path): never
 {
+    // Hosts that only pass GET / POST to PHP (IIS on Windows Plesk answers PUT / DELETE with 405 itself): the browser
+    // sends those as POST + X-HTTP-Method-Override (core/api.js) and they are handled as the method they stand for.
+    $override = strtoupper((string) ($_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'] ?? ''));
+    if ($method === 'POST' && in_array($override, ['PUT', 'PATCH', 'DELETE'], true)) {
+        $method = $override;
+        $_SERVER['REQUEST_METHOD'] = $override;
+    }
     $path = rtrim($path, '/');
     $allowed = false;
 
