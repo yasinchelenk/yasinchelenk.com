@@ -56,6 +56,11 @@ function live_poll(array $p, array $in, array $user): never
         ], rows('SELECT c.*, u.name AS user_name FROM changes c LEFT JOIN users u ON u.id = c.user_id WHERE c.id > ?' . ($chOnly ? " AND (c.entity LIKE 'ch\\_%' ESCAPE '\\' OR c.entity = 'cell_note')" : '') . ' ORDER BY c.id LIMIT 500', [$since]));
         // Hücre notlarından yalnızca görebildiği bölümlerinkiler
         $changes = array_values(array_filter($changes, fn($c) => $c['entity'] !== 'cell_note' || entity_visible($user, (string) ($c['row']['entity'] ?? ''))));
+        // Vessel Status-only account (crew / supply): just "something changed" for the board's sources, never the row
+        if (ch_view_only($user)) {
+            $changes = array_values(array_map(fn($c) => ['row' => null, 'fields' => null] + $c,
+                array_filter($changes, fn($c) => in_array($c['entity'], CH_STATUS_ENTITIES, true))));
+        }
     }
 
     json_response([

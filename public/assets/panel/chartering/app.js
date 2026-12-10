@@ -21,6 +21,8 @@ export const TABS = [
     { code: 'ch-sof', label: 'SOF', tip: 'Statement of facts: templates, chronological events, stoppages, checks' },
     { code: 'ch-laytime', label: 'Laytime & Demurrage', tip: 'Time sheets from the SOF, demurrage / despatch, claim letter' },
     { code: 'ch-fleet', label: 'Fleet', tip: 'Own / managed vessels: current charter, min-max redelivery, hire, next dry dock and each vessel’s voyage log' },
+    // Read-only board for other departments (crew, supply): an account with only this page sees nothing else, not even History
+    { code: 'ch-status', label: 'Vessel Status', tip: 'Read-only board for crew / supply: charterers and period, position, next port, agents, cargo, next dry dock', viewOnly: true },
     { code: 'ch-claims', label: 'Claims', tip: 'Claim and P&I case files: parties, amounts, time bars, next action and the timeline of mails and documents' },
     { code: 'ch-tc', label: 'TC Desk', tip: 'Hire statement and schedule, off-hire, speed & consumption claim' },
     { code: 'ch-calc', label: 'Calculators', tip: 'TPC/draft, intake & SF, draft survey, deadfreight, bunkers, ETA, EU ETS, commissions' },
@@ -63,7 +65,7 @@ async function afterLogin() {
 }
 
 const allowed = (code) => (code === 'gecmis' && hasPages()) || info.user.role === 'yonetici' || info.user.pages === null || info.user.pages.includes(code);
-const hasPages = () => TABS.some((t) => t.code !== 'gecmis' && allowed(t.code));
+const hasPages = () => TABS.some((t) => t.code !== 'gecmis' && !t.viewOnly && allowed(t.code));
 
 function start() {
     if (info.ikiAdimZorunlu && !info.user.totp) return renderForcedTotp(root, info, info.user, afterLogin);

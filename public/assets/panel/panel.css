@@ -1737,3 +1737,34 @@ table.cl-table tr.is-late td:first-child { box-shadow: inset 3px 0 0 var(--red);
 .cl-timeline li.is-payment { border-left-color: var(--cat-purple); } .cl-timeline li.is-deadline { border-left-color: var(--red); }
 .cl-timeline__when { font-variant-numeric: tabular-nums; color: var(--dim); }
 table.dn-table td:nth-child(2) { width: 46%; min-width: 320px; }
+
+/* ---- Chartering · Vessel Status (tabs/ch-status.js): read-only board for crew / supply */
+.vs { display: grid; gap: 12px; }
+.vs-updated { font-size: 12.5px; }
+.vs-hint { font-size: 12px; }
+.vs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; align-items: start; }
+.vs-card { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--navy); border-radius: 8px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; }
+.vs-card__head { display: flex; align-items: flex-start; gap: 8px; justify-content: space-between; }
+.vs-card__name b { font-size: 15px; color: var(--navy); }
+.vs-card__sub { font-size: 12px; color: var(--dim); }
+.vs-kv { display: grid; grid-template-columns: 104px 1fr; gap: 3px 10px; margin: 0; font-size: 13px; }
+.vs-kv dt { color: var(--dim); font-weight: 600; font-size: 12px; padding-top: 1px; }
+.vs-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.vs-events { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12.5px; }
+.vs-calls { display: grid; gap: 6px; }
+.vs-call { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; display: grid; gap: 3px; font-size: 13px; background: var(--row-a); }
+.vs-call.is-past { opacity: .75; }
+.vs-call__head { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.vs-call__time { font-size: 12.5px; }
+.vs-agent { font-size: 12.5px; display: grid; gap: 2px; }
+.vs-agent__links { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.vs-agent__links a { text-decoration: none; }
+.vs-agent__links a:hover { text-decoration: underline; }
+.vs-wa { color: #128c4b; font-weight: 600; }
+.vs-nocall { font-size: 12.5px; margin: 0; }
+@media (max-width: 560px) { .vs-grid { grid-template-columns: 1fr; } .vs-kv { grid-template-columns: 92px 1fr; } }
+@media print {
+    .topbar, .vs .toolbar button, .vs .toolbar input, .vs-agent__links button { display: none !important; }
+    .vs-grid { grid-template-columns: 1fr 1fr; }
+    .vs-card { break-inside: avoid; }
+}
