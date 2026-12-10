@@ -53,9 +53,31 @@ const CH_FLEET_REDEL = ['redel_min', 'redel_max', 'redel_place'];
 /** Times of the voyage log: 'YYYY-MM-DD HH:MM' (UTC) or 'YYYY-MM-DD' when only the date is known. */
 const CH_FLEET_TIMES = ['load_arr', 'load_dep', 'disch_arr', 'disch_dep'];
 
+/**
+ * Fresh installs made after migrations 131 / 140 created ch_fleet's yes/no columns (hs_off, open_hide) as TEXT, while
+ * desks that ran those migrations have them as INTEGER. The same 0 / 1 then comes back as "0" / "1" on one desk and
+ * as 0 / 1 on the other, and Data transfer's table check refuses the import. Here they become INTEGER everywhere:
+ * new column, values cast, old column dropped, new one renamed (no table rebuild, so nothing cascades to port calls etc.).
+ */
+function chartering_migrate_143(PDO $pdo): void
+{
+    $types = array_column($pdo->query('PRAGMA table_info(ch_fleet)')->fetchAll(PDO::FETCH_ASSOC), 'type', 'name');
+    foreach (['hs_off', 'open_hide'] as $col) {
+        if (!isset($types[$col]) || strtoupper((string) $types[$col]) === 'INTEGER') {
+            continue;
+        }
+        $tmp = $col . '__int';
+        $pdo->exec("ALTER TABLE ch_fleet ADD COLUMN {$tmp} INTEGER");
+        $pdo->exec("UPDATE ch_fleet SET {$tmp} = CASE WHEN {$col} IS NULL OR TRIM({$col}) = '' THEN NULL ELSE CAST({$col} AS INTEGER) END");
+        $pdo->exec("ALTER TABLE ch_fleet DROP COLUMN {$col}");
+        $pdo->exec("ALTER TABLE ch_fleet RENAME COLUMN {$tmp} TO {$col}");
+    }
+}
+
 function chartering_migrate_122(PDO $pdo): void
 {
-    $type = fn(string $t) => in_array($t, ['num', 'num3'], true) ? 'REAL' : ($t === 'int' ? 'INTEGER' : 'TEXT');
+    // bool → INTEGER, as migrations 131 / 140 add these columns on desks that were running before them (migration 143)
+    $type = fn(string $t) => in_array($t, ['num', 'num3'], true) ? 'REAL' : (in_array($t, ['int', 'bool'], true) ? 'INTEGER' : 'TEXT');
     $cols = fn(array $fields, array $skip = []) => implode(",\n", array_map(fn($k, $t) => "{$k} " . $type($t), array_diff(array_keys($fields), $skip), array_intersect_key($fields, array_flip(array_diff(array_keys($fields), $skip)))));
     $pdo->exec("CREATE TABLE ch_fleet (id INTEGER PRIMARY KEY,\n" . $cols(CH_FLEET_FIELDS) . ",\ncreated_at TEXT, created_by TEXT, updated_at TEXT, updated_by TEXT)");
     $pdo->exec("CREATE TABLE ch_fleet_voyages (id INTEGER PRIMARY KEY, fleet_id INTEGER NOT NULL REFERENCES ch_fleet(id) ON DELETE CASCADE,\n"
