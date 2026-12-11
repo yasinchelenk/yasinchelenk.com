@@ -370,7 +370,9 @@ function ch_report_pdf(array $r): string
         foreach ([$head, ...array_slice((array) ($b['rows'] ?? []), 0, 50)] as $row) {
             foreach (array_values((array) $row) as $i => $c) {
                 if ($i < $cols) {
-                    $weights[$i] = max($weights[$i], min(40, mb_strlen(ch_cell_text($c))));
+                    // Capitals are wider than the average letter: NOVOROSSIYSK needs more room than its 12 characters
+                    $t = ch_cell_text($c);
+                    $weights[$i] = max($weights[$i], min(40, mb_strlen($t) + 0.3 * preg_match_all('/\p{Lu}/u', $t)));
                 }
             }
         }

@@ -4,7 +4,9 @@
 import { h, fill, store, fmtDate, toast } from '../core/dom.js';
 import { get } from '../core/api.js';
 import { segmented } from '../core/ui.js';
-import { KINDS, DIRECTIONS, STATES, entryState, paidOf, openOf, toUsd, usdRate, ageing, statement, cashflow, calendarWeeks, statistics } from '../chartering/engine/accounts.js';
+import { KINDS, DIRECTIONS, STATES, entryState, paidOf, openOf, toUsd, usdRate, ageing, statement, cashflow, calendarWeeks, statistics, overdueDays } from '../chartering/engine/accounts.js';
+import { hireAlerts, track as hireTrack } from './ch-fleet-hire.js';
+import { loadPrefs, pref, setPref } from '../chartering/prefs.js';
 import { fmt, usd, fld, exportButtons, cell, textTable, DISCLAIMER, dueBadge } from '../chartering/ui.js';
 import { lineChart, SERIES_COLORS } from '../chartering/chart.js';
 import { ledgerDialog, stateBadge, money } from '../chartering/ledger-ui.js';
@@ -33,7 +35,7 @@ export async function mount(el, ctx, param) {
     async function edit(entry) {
         const r = await ledgerDialog(entry, { canEdit, voyages: voyages.length ? voyages : null, accounts: accounts() });
         if (r) {
-            await load();
+            await Promise.all([load(), loadSummary()]);
             draw();
         }
     }
@@ -285,20 +287,140 @@ export async function mount(el, ctx, param) {
             h('p.dim.ch-note', 'Sefer, “statistics month”una (yoksa başladığı aya) yazılır. Current = gerçekleşenlerle güncel sonuç; “vs initial” = fix edilen estimate’e göre fark. TCE ve günlük kâr, sefer günleriyle ağırlıklı.'));
     }
 
+    // ------------------------------------------------------------ Summary (top of the page): everything at a glance, one click to the place
+
+    const summaryEl = h('section.ch-sec.cat-blue.acc-sum');
+    let sum = null; // { fleet, debit, extras, stats } — loaded with the page, refreshed with ↻
+    async function loadSummary() {
+        const fleetOk = ctx.allowed('ch-fleet');
+        const [fleet, debit, extra, stats] = await Promise.all([
+            fleetOk ? get('chartering/fleet').catch(() => []) : [],
+            fleetOk ? get('chartering/debit-notes', { open: 1 }).catch(() => []) : [],
+            get('chartering/ledger/extra').catch(() => []),
+            get('chartering/voyage-stats').catch(() => []),
+        ]);
+        sum = { fleet, debit, extra, stats: stats.map((v) => ({ ...v, initial: v.initial_sum, current: v.current_sum })) };
+    }
+
+    /** Jumps to the Ledger with these filters (and scrolls to the list). */
+    const goLedger = (direction, state) => {
+        Object.assign(f, { direction, state, kind: '', voyage: '', search: '' });
+        view = 'ledger';
+        store.set('ch_acc_view', view);
+        drawShell();
+        draw();
+        listBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    const goView = (v, extra) => {
+        extra?.();
+        view = v;
+        store.set('ch_acc_view', v);
+        drawShell();
+        draw();
+        body.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    const openVessel = (id, focus) => ctx.open('ch-fleet', { openId: id, focus });
+
+    /** "USD 12,000 · EUR 3,500" */
+    const byCurrency = (items) => {
+        const m = new Map();
+        for (const x of items) m.set(x.cur || 'USD', (m.get(x.cur || 'USD') ?? 0) + (Number(x.amount) || 0));
+        return [...m].filter(([, v]) => Math.abs(v) > 0.5).map(([c, v]) => (c === 'USD' ? usd(v) : `${c} ${fmt(v, 0)}`)).join(' · ') || '—';
+    };
+
+    function drawSummary() {
+        const today = todayIso();
+        const in7 = addDays(today, 7);
+        const live = entries.filter((e) => ['open', 'part', 'overdue'].includes(entryState(e, today)));
+        const ar = ageing(entries, 'receivable', today);
+        const ap = ageing(entries, 'payable', today);
+        const overdueIn = live.filter((e) => e.direction === 'receivable' && entryState(e, today) === 'overdue');
+        const overdueOut = live.filter((e) => e.direction === 'payable' && entryState(e, today) === 'overdue');
+        const usdSum = (xs) => xs.reduce((a, e) => a + toUsd(e, openOf(e)), 0);
+        const week = live.filter((e) => e.due_date && e.due_date >= today && e.due_date <= in7);
+        const weekIn = usdSum(week.filter((e) => e.direction === 'receivable'));
+        const weekOut = usdSum(week.filter((e) => e.direction === 'payable'));
+
+        const s = sum ?? { fleet: [], debit: [], extra: [], stats: [] };
+        const fleetOk = ctx.allowed('ch-fleet');
+        const hsRows = s.fleet.flatMap((v) => hireTrack(v).map((r) => ({ ...r, v })));
+        const hsTodo = hsRows.filter((r) => ['missing', 'due', 'draft_due'].includes(r.status));
+        const hsWait = hsRows.filter((r) => ['unpaid', 'sent'].includes(r.status));
+        const hsWaitUsd = hsWait.reduce((a, r) => a + (Number(r.stmt?.balance) || 0), 0);
+        const dnOpen = s.debit.filter((d) => d.status === 'sent');
+        const agency = s.extra.filter((x) => x.source === 'pda' || x.source === 'fda');
+        const agencyUsd = agency.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+        const year = today.slice(0, 4);
+        const yr = s.stats.length ? statistics(s.stats, { period: 'year', from: `${year}-01`, to: `${year}-12` }).total : null;
+
+        const tile = (label, value, sub, onClick, cls = '', title = '') => h('button.ch-tile.acc-sum__tile' + cls, { type: 'button', title: title || 'Open', on: { click: onClick } },
+            h('span.ch-tile__label', label), h('span.ch-tile__value', value), sub ? h('span.ch-tile__sub', sub) : null);
+        const tiles = [
+            tile('To collect', usd(ar.total), (() => { const n = live.filter((e) => e.direction === 'receivable').length; return `${n} open ${n === 1 ? 'entry' : 'entries'}`; })(), () => goLedger('receivable', 'open'), '.is-key', 'Ledger → open receivables'),
+            tile('Overdue to collect', overdueIn.length ? usd(usdSum(overdueIn)) : '✓', overdueIn.length ? `${overdueIn.length} ${overdueIn.length === 1 ? 'entry' : 'entries'} · oldest ${Math.max(...overdueIn.map((e) => overdueDays(e, today)))} d` : 'nothing overdue',
+                () => goLedger('receivable', 'overdue'), overdueIn.length ? '.is-neg' : '', 'Ledger → overdue receivables'),
+            tile('To pay', usd(ap.total), overdueOut.length ? `${overdueOut.length} overdue · ${usd(usdSum(overdueOut))}` : 'nothing overdue', () => goLedger('payable', 'open'), overdueOut.length ? '.is-neg' : '', 'Ledger → open payables'),
+            tile('Next 7 days', `${weekIn > 0.5 ? '+' + usd(weekIn) : '+$0'} / ${weekOut > 0.5 ? '−' + usd(weekOut) : '−$0'}`, 'due in / out (entries)', () => goView('cash', () => { cf.from = today; cf.day = null; }), '', 'Cash flow from today'),
+            fleetOk ? tile('Hire statements', hsTodo.length ? `${hsTodo.length} to send` : '✓', hsWait.length ? `${hsWait.length} awaiting hire · ${usd(hsWaitUsd)}` : 'no hire outstanding',
+                () => (hsTodo[0] ?? hsWait[0] ? openVessel((hsTodo[0] ?? hsWait[0]).v.id, 'hire') : ctx.open('ch-fleet')), hsTodo.length ? '.is-neg' : '', 'Fleet → the vessel whose statement needs attention') : null,
+            fleetOk ? tile('Debit notes unpaid', dnOpen.length ? String(dnOpen.length) : '✓', dnOpen.length ? byCurrency(dnOpen.map((d) => ({ cur: d.currency, amount: d.total }))) : 'none sent & unpaid',
+                () => (dnOpen[0] ? openVessel(dnOpen[0].fleet_id, 'debit') : ctx.open('ch-fleet')), '', 'Fleet → vessel debit notes') : null,
+            fleetOk ? tile('Agency PDA / FDA', agency.length ? usd(agencyUsd) : '✓', agency.length ? `${agency.length} to fund / settle` : 'nothing to fund',
+                () => goView('cash', () => { cf.from = today; cf.extra = true; store.set('ch_acc_cf_extra', true); }), '', 'Cash flow with Fleet PDA / FDA') : null,
+            yr ? tile(`Profit ${year}`, usd(yr.profit), `${yr.voyages} voyages · TCE ${usd(yr.tce)}/d`, () => goView('stats', () => { sx.period = 'year'; store.set('ch_acc_sx_period', 'year'); }), yr.profit < 0 ? '.is-neg' : '', 'Statistics by year') : null,
+        ].filter(Boolean);
+
+        // What needs doing, most urgent first — each line opens the record
+        const items = [
+            ...overdueIn.map((e) => ({ level: 'red', rank: 0, d: e.due_date, text: `${KINDS[e.kind] ?? e.kind} to collect — ${e.account} · ${money(openOf(e), e.currency)} · ${overdueDays(e, today)} d overdue`, go: () => edit(e) })),
+            ...overdueOut.map((e) => ({ level: 'red', rank: 1, d: e.due_date, text: `${KINDS[e.kind] ?? e.kind} to pay — ${e.account} · ${money(openOf(e), e.currency)} · ${overdueDays(e, today)} d overdue`, go: () => edit(e) })),
+            ...s.fleet.flatMap((v) => hireAlerts(v).map((a) => ({ level: a.level, rank: a.level === 'red' ? 0 : 2, d: a.date, text: `${v.vessel} — ${a.text}`, go: () => openVessel(v.id, 'hire') }))),
+            ...week.map((e) => ({ level: 'amber', rank: 3, d: e.due_date, text: `${KINDS[e.kind] ?? e.kind} ${e.direction === 'receivable' ? 'due in' : 'to pay'} ${fmtDate(e.due_date)} — ${e.account} · ${money(openOf(e), e.currency)}`, go: () => edit(e) })),
+            ...agency.filter((x) => x.source === 'pda').map((x) => ({ level: 'amber', rank: 3, d: x.date, text: x.label, go: () => openVessel(x.link.openId) })),
+            ...dnOpen.filter((d) => d.sent_date && d.sent_date <= addDays(today, -30)).map((d) => ({ level: 'amber', rank: 4, d: d.sent_date,
+                text: `${d.vessel} — debit note ${d.dn_no ?? ''} sent ${fmtDate(d.sent_date)}, not paid (${d.currency} ${fmt(Number(d.total), 2)})`, go: () => openVessel(d.fleet_id, 'debit') })),
+        ].sort((a, b) => a.rank - b.rank || String(a.d ?? '9').localeCompare(String(b.d ?? '9')));
+        const shown = sumOpen ? items : items.slice(0, 6);
+
+        const closed = !!pref('accounts.summary.closed', false);
+        fill(summaryEl,
+            h('header.ch-sec__head', { on: { click: (e) => {
+                if (e.target.closest('button:not(.ch-sec__toggle)')) return;
+                setPref('accounts.summary.closed', closed ? null : true).catch(() => {});
+                drawSummary();
+            } } },
+            h('button.ch-sec__toggle', { type: 'button', 'aria-label': 'Aç/kapat' }, '▾'),
+            h('span.ch-sec__title', 'Summary'),
+            items.length ? h('span.ch-badge.' + (items.some((x) => x.level === 'red') ? 'red' : 'amber'), `${items.length} to look at`) : h('span.ch-badge.green', 'all clear'),
+            h('span.dim.fl-hint', 'Click any box or line to go there · USD at each entry’s rate')),
+            closed ? null : h('div.ch-sec__body',
+                h('div.ch-tiles.acc-sum__tiles', tiles),
+                items.length ? h('div.fl-alerts.acc-sum__list',
+                    h('ul', shown.map((x) => h('li.fl-alert.' + x.level, h('button.ch-link', { type: 'button', on: { click: x.go } }, x.text)))),
+                    items.length > 6 ? h('button.tiny.ghost', { type: 'button', on: { click: () => { sumOpen = !sumOpen; drawSummary(); } } }, sumOpen ? 'Show less' : `Show all ${items.length}`) : null)
+                    : h('div.fl-alerts.is-empty', '✓ Nothing overdue, nothing due in 7 days, no hire statement waiting.')));
+        summaryEl.classList.toggle('is-closed', closed);
+    }
+    let sumOpen = false;
+
     // ------------------------------------------------------------ Shell
 
     function draw() {
+        drawSummary();
         if (view === 'ledger') drawLedger();
         else if (view === 'statement') drawStatement();
         else if (view === 'cash') drawCash();
         else drawStats();
     }
 
-    fill(el, 
-        h('div.toolbar', h('strong', 'Accounts'), segmented(VIEWS, view, (x) => { view = x; store.set('ch_acc_view', x); draw(); }),
-            h('span.spacer'), h('button.tiny.ghost', { type: 'button', title: 'Yenile', on: { click: async () => { await load(); extras = null; statsRows = null; draw(); toast('Refreshed.'); } } }, '↻')),
-        body);
-    await load();
+    const shellBar = h('div');
+    function drawShell() {
+        fill(shellBar, h('div.toolbar', h('strong', 'Accounts'), segmented(VIEWS, view, (x) => { view = x; store.set('ch_acc_view', x); draw(); }),
+            h('span.spacer'), h('button.tiny.ghost', { type: 'button', title: 'Yenile', on: { click: async () => { await Promise.all([load(), loadSummary()]); extras = null; statsRows = null; draw(); toast('Refreshed.'); } } }, '↻')));
+    }
+    drawShell();
+    fill(el, summaryEl, shellBar, body);
+    await Promise.all([load(), loadPrefs(), loadSummary()]);
     draw();
     if (param?.openId) {
         const e = entries.find((x) => Number(x.id) === Number(param.openId));

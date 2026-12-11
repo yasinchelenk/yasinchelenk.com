@@ -15,6 +15,9 @@ import { fmtPos } from '../chartering/engine/noon.js';
 import { debitSection } from '../chartering/debitui.js';
 import { followupsBox } from '../chartering/followups.js';
 import { openPositionsDialog } from '../chartering/openpos.js';
+import { loadPrefs } from '../chartering/prefs.js';
+import { layoutOf, layoutButton } from '../chartering/layout.js';
+import { historyDialog } from '../chartering/voyhistory.js';
 
 const STATUS_OPTS = [['on_hire', 'On hire'], ['open', 'Open'], ['drydock', 'Dry dock'], ['idle', 'Idle / lay-up']];
 const STATE = {
@@ -29,6 +32,25 @@ const FORM = [
     ['period', 'Period', 'text', { span: 3 }], ['flag', 'Flag', 'text'],
     ['redel_min', 'Min redelivery', 'date'], ['redel_max', 'Max redelivery', 'date'], ['redel_place', 'Redelivery range', 'text', { span: 2 }],
     ['notes', 'Notes', 'textarea', { span: 4 }],
+];
+// Sections of the overview and of the vessel page, in their default order — each user can reorder / hide them
+// ("⚙ Layout", saved for that user only: chartering/prefs.js)
+const OVERVIEW_SECTIONS = [
+    { id: 'stats', label: 'Summary cards', hint: '(vessels, on hire, daily hire, hire statements, next redelivery)' },
+    { id: 'followups', label: 'Waiting on us' },
+    { id: 'alerts', label: 'Needs attention' },
+    { id: 'calls', label: 'Port calls & agents' },
+    { id: 'employment', label: 'Employment' },
+    { id: 'timeline', label: 'Timeline' },
+];
+const VESSEL_SECTIONS = [
+    { id: 'charter', label: 'Current charter' },
+    { id: 'calls', label: 'Port calls & agents' },
+    { id: 'noon', label: 'Noon reports' },
+    { id: 'addenda', label: 'CP & addenda' },
+    { id: 'hire', label: 'Hire statements' },
+    { id: 'debit', label: 'Debit notes' },
+    { id: 'log', label: 'Voyage log' },
 ];
 const TIMELINE_SPANS = { 6: '6 mo', 12: '12 mo', 24: '24 mo' };
 const ADD_KINDS = { extension: 'Extension', hire: 'Hire change', redelivery: 'Redelivery change', other: 'Other' };
@@ -401,10 +423,12 @@ export async function mount(el, ctx, param) {
             body.querySelector('.ch-stats')?.replaceWith(stats());
             body.querySelector('.fl-alerts')?.replaceWith(alertsBox());
             body.querySelector('.ag-board')?.replaceWith(callsBoard());
-            const tl = timeline();
-            tlEl?.querySelector('.fl-tl')?.dispose?.();
-            tlEl?.replaceWith(tl);
-            tlEl = tl;
+            if (tlEl) {
+                const tl = timeline();
+                tlEl.querySelector('.fl-tl')?.dispose?.();
+                tlEl.replaceWith(tl);
+                tlEl = tl;
+            }
             return;
         }
         grid?.destroy?.();
@@ -416,17 +440,23 @@ export async function mount(el, ctx, param) {
         const rows = list.filter((f) => !search || matchesSearch(f));
         grid.setRows(rows);
         tlEl?.querySelector('.fl-tl')?.dispose?.();
-        tlEl = list.length ? timeline() : null;
-        fuBox = list.length ? followupsBox({ canEdit, vessels: list, onOpenVessel: (id) => openVessel(id) }) : null;
-        fill(body,
-            toolbar(),
-            list.length ? stats() : welcome(),
-            fuBox,
-            list.length ? alertsBox() : null,
-            list.length ? callsBoard() : null,
-            list.length ? h('section.ch-sec.cat-blue', h('header.ch-sec__head.is-static', h('span.ch-sec__title', 'Employment'), h('span.ch-sec__badge', String(rows.length)),
-                h('span.dim.fl-hint', 'Click a cell to edit · days are counted from today'), h('span.spacer'), resetLayoutButton(grid, '↺ columns')), h('div.ch-sec__body', grid.el)) : null,
-            tlEl);
+        tlEl = null;
+        fuBox = null;
+        if (!list.length) {
+            fill(body, toolbar(), welcome());
+            return;
+        }
+        // In the order this user chose (⚙ Layout); hidden sections are not built at all
+        const parts = {
+            stats: () => stats(),
+            followups: () => (fuBox = followupsBox({ canEdit, vessels: list, onOpenVessel: (id) => openVessel(id) })),
+            alerts: () => alertsBox(),
+            calls: () => callsBoard(),
+            employment: () => h('section.ch-sec.cat-blue', h('header.ch-sec__head.is-static', h('span.ch-sec__title', 'Employment'), h('span.ch-sec__badge', String(rows.length)),
+                h('span.dim.fl-hint', 'Click a cell to edit · days are counted from today'), h('span.spacer'), resetLayoutButton(grid, '↺ columns')), h('div.ch-sec__body', grid.el)),
+            timeline: () => (tlEl = timeline()),
+        };
+        fill(body, toolbar(), layoutOf('fleet.overview', OVERVIEW_SECTIONS).filter((s) => !s.hidden).map((s) => parts[s.id]()));
     }
 
     function welcome() {
@@ -444,7 +474,9 @@ export async function mount(el, ctx, param) {
                 on: { input: debounce((e) => { search = e.target.value; drawOverview(); body.querySelector('input[type=search]')?.focus(); }, 250) } }),
             canEdit ? h('button', { type: 'button', title: 'Kaptanın noon / COSP / EOSP / günlük raporunu yapıştır — gemi rapordan bulunur', on: { click: () => noonPaste({ vessels: list, onSaved: load }) } }, '+ Noon report') : null,
             h('button', { type: 'button', title: 'Açık tonaj listesi (broker’lara pozisyon maili)', on: { click: () => openPositionsDialog(list, { canEdit, user: ctx.user, onChange: debounce(load, 600) }) } }, 'Open positions…'),
+            h('button', { type: 'button', title: 'Gemilerin önceki yükleri ve limanları — kiracıya gönderilecek tablo (Excel / PDF / e-posta)', on: { click: () => historyDialog({ vessels: list }) } }, 'Cargo & port history…'),
             h('span.spacer'),
+            layoutButton({ title: 'Fleet overview — your layout', prefKey: 'fleet.overview', defaults: OVERVIEW_SECTIONS, onChange: () => drawOverview() }),
             h('button', { type: 'button', title: 'Özet sayfası + her gemi için sefer sayfası olan .xlsx dosyasını içe aktar', on: { click: () => fileInput.click() } }, 'Import Excel…'),
             h('button', { type: 'button', title: 'Aynı düzende Excel: özet sayfası + gemi başına sefer sayfası', on: { click: exportXlsx } }, 'Export Excel'));
     }
@@ -561,6 +593,7 @@ export async function mount(el, ctx, param) {
         const log = h('section.ch-sec.cat-indigo',
             h('header.ch-sec__head.is-static', h('span.ch-sec__title', 'Voyage log'), h('span.ch-sec__badge', String(legs.length)),
                 h('span.dim.fl-hint', 'Times in UTC · type 01.06.26/16:00 or 01.06.2026 16:00'), h('span.spacer'),
+                h('button', { type: 'button', title: 'Önceki yükler ve limanlar — kiracıya gönderilecek tablo (Excel / PDF / e-posta)', on: { click: () => historyDialog({ vessels: list.length ? list : [f], vesselId: f.id, voyages }) } }, 'Cargo & port history…'),
                 h('button', { type: 'button', title: 'Sefer bilgisi olmayan satır: charterer / CP tarihi / not (ör. extension)', on: { click: () => addVoyage(f, voyages, true) } }, '+ Charter line'),
                 h('button.primary', { type: 'button', on: { click: () => addVoyage(f, voyages) } }, '+ Voyage'),
                 resetLayoutButton(vgrid, '↺ columns')),
@@ -573,22 +606,24 @@ export async function mount(el, ctx, param) {
                     stat('Avg disch port', avg((v) => spanDays(v.disch_arr, v.disch_dep)) === null ? '—' : `${fmt(avg((v) => spanDays(v.disch_arr, v.disch_dep)), 1)} d`, 'arrival → departure')) : null,
                 vgrid.el));
 
+        const parts = {
+            charter: () => charter, calls: () => vesselCalls(f),
+            noon: () => noonSection(f, { canEdit, ctx, calls: callsOf(f.id), onChange: reloadCalls }),
+            addenda: () => addenda, hire: () => hire, debit: () => debitSection(f, { canEdit, ctx }), log: () => log,
+        };
         fill(body,
             h('div.toolbar',
                 h('button', { type: 'button', on: { click: () => { current = null; drawOverview(); } } }, '← Fleet'),
                 h('h2.fl-title', f.vessel), f.teu ? h('span.ch-badge.gray', `${f.teu} teu`) : null, f.ex_name ? h('span.dim', `ex / aka ${f.ex_name}`) : null,
                 h('span.spacer'),
+                layoutButton({ title: 'Vessel page — your layout', prefKey: 'fleet.vessel', defaults: VESSEL_SECTIONS, onChange: () => drawDetail(true) }),
                 h('button.danger.tiny', { type: 'button', on: { click: (e) => confirmPop(e.currentTarget, { text: `Delete ${f.vessel} and its voyage log? (History can bring it back)`, onYes: async () => {
                     await del(`chartering/fleet/${f.id}`);
                     toast(`${f.vessel} silindi.`);
                     current = null;
                     await load();
                 } }) } }, 'Delete vessel')),
-            charter, vesselCalls(f),
-            noonSection(f, { canEdit, ctx, calls: callsOf(f.id), onChange: reloadCalls }),
-            addenda, hire,
-            debitSection(f, { canEdit, ctx }),
-            log);
+            layoutOf('fleet.vessel', VESSEL_SECTIONS).filter((s) => !s.hidden).map((s) => parts[s.id]()));
         if (keep) window.scrollTo(0, scroll);
     }
 
@@ -803,8 +838,9 @@ export async function mount(el, ctx, param) {
 
     el.append(fileInput, body);
     body.append(h('div.empty-state', 'Loading…'));
+    await loadPrefs();
     await load();
-    if (param?.openId) await openVessel(param.openId);
+    if (param?.openId) await openVessel(param.openId, { focus: param.focus ?? null });
 
     const reload = debounce(load, 400);
     const offs = [
