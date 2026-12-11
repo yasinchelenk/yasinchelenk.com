@@ -735,6 +735,9 @@ function users_delete(array $p, array $in, array $me): never
     }
     $u = row('SELECT * FROM users WHERE id = ?', [$p['id']]) ?? api_error('Kullanıcı bulunamadı.', 404);
     q('DELETE FROM users WHERE id = ?', [$u['id']]);
+    if (function_exists('ch_prefs_delete_user')) {
+        ch_prefs_delete_user((int) $u['id']); // their screen layouts (modules/chartering_prefs.php)
+    }
     gecmis_log('user', $u['id'], $u['name'], null, 'delete', $u['username'], null);
     feed('user', 'delete', ['id' => (int) $u['id']], $u['id']);
     users_list();
