@@ -15,6 +15,12 @@
                 <?php if ($profile['linkedin']): ?>
                     <a href="<?= e($profile['linkedin']) ?>" target="_blank" rel="noopener"><?= icon('linkedin') ?> LinkedIn</a>
                 <?php endif; ?>
+                <?php if (content('media.columns_url')): ?>
+                    <a href="<?= e(content('media.columns_url')) ?>" target="_blank" rel="noopener"><?= icon('pen') ?> <?= e(t(content('media.columns_title'))) ?></a>
+                <?php endif; ?>
+                <?php if (content('media.music_url')): ?>
+                    <a href="<?= e(content('media.music_url')) ?>" target="_blank" rel="noopener"><?= icon('music') ?> Spotify</a>
+                <?php endif; ?>
             </span>
         </div>
 

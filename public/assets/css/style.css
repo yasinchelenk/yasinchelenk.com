@@ -244,6 +244,19 @@ p { margin: 0 0 1em; }
 .card h3 { font-size: 1.05rem; margin-bottom: .4rem; }
 .card p { margin: 0; font-size: .95rem; }
 
+/* Yazılar ve müzik */
+.media { display: grid; grid-template-columns: 1.6fr 1fr; gap: 1.5rem; align-items: start; }
+.media__block { background: var(--white); border: 1px solid var(--gray-200); border-radius: var(--radius); padding: 2rem; }
+.media__block:only-child { grid-column: 1 / -1; }
+.media__block h3 { display: flex; align-items: center; gap: .6rem; font-size: 1.15rem; margin-bottom: .5rem; }
+.media__block h3 .icon { color: var(--accent); }
+.media__list { list-style: none; margin: 1.2rem 0 1.6rem; padding: 0; border-top: 1px solid var(--gray-200); }
+.media__list li { border-bottom: 1px solid var(--gray-200); }
+.media__list li > * { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .2rem 1rem; padding: .9rem 0; }
+.media__list strong { color: var(--dark); font-weight: 600; transition: color .2s; }
+.media__list a:hover strong { color: var(--primary); text-decoration: underline; }
+.media__list span { color: var(--gray-500); font-size: .85rem; }
+
 /* Contact */
 .contact { display: grid; grid-template-columns: 1fr 1.4fr; gap: 3rem; align-items: start; }
 .contact__info { display: grid; gap: 1rem; }
@@ -326,7 +339,7 @@ a.info-item:hover { background: var(--gray-200); }
     .stats__grid { grid-template-columns: repeat(2, 1fr); }
     .stat:nth-child(2) { border-right: 0; }
     .stat:nth-child(-n+2) { border-bottom: 1px solid var(--gray-200); }
-    .split, .split--about, .contact { grid-template-columns: 1fr; gap: 2.5rem; }
+    .split, .split--about, .contact, .media { grid-template-columns: 1fr; gap: 2.5rem; }
     .vessels { grid-template-columns: 1fr; }
     .section { padding: 4rem 0; }
 }

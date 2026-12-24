@@ -66,6 +66,12 @@ return [
             'title'   => ['tr' => 'Uzmanlık alanlarım', 'en' => 'What I work on'],
         ],
         [
+            'id' => 'media', 'type' => 'media', 'visible' => true, 'menu' => true,
+            'label'   => ['tr' => 'Yazılar ve Müzik', 'en' => 'Writing & Music'],
+            'eyebrow' => ['tr' => 'Yazılar ve Müzik', 'en' => 'Writing & Music'],
+            'title'   => ['tr' => 'İşin dışında ürettiklerim', 'en' => 'What I create outside work'],
+        ],
+        [
             'id' => 'contact', 'type' => 'contact', 'visible' => true, 'menu' => true,
             'label'   => ['tr' => 'İletişim', 'en' => 'Contact'],
             'eyebrow' => ['tr' => 'İletişim', 'en' => 'Contact'],
@@ -282,6 +288,29 @@ return [
                     ['tr' => 'MS Office', 'en' => 'MS Office'],
                 ],
             ],
+        ],
+    ],
+
+    'media' => [
+        'columns_title'  => ['tr' => 'Köşe yazıları', 'en' => 'Newspaper columns'],
+        'columns_text'   => [
+            'tr' => "Yeni Haberler'de denizcilik ve dünya ticareti üzerine yazıyorum.",
+            'en' => 'I write about shipping and world trade for the Turkish news site Yeni Haberler. Columns are in Turkish.',
+        ],
+        'columns_url'    => 'https://www.yenihaberler.com.tr/yasin-celenk',
+        'columns_button' => ['tr' => 'Tüm yazılarım', 'en' => 'All columns'],
+        'articles' => [
+            ['title' => ['tr' => '2026: Denizin Zor Yılı', 'en' => "2026: The Sea's Hard Year"], 'date' => ['tr' => '17 Aralık 2026', 'en' => '17 December 2026'], 'url' => 'https://www.yenihaberler.com.tr/2026-denizin-zor-yili'],
+            ['title' => ['tr' => 'Bir Geminin Son Seferi', 'en' => "A Ship's Last Voyage"], 'date' => ['tr' => '9 Aralık 2026', 'en' => '9 December 2026'], 'url' => 'https://www.yenihaberler.com.tr/bir-geminin-son-seferi'],
+            ['title' => ['tr' => 'Köprüüstündeki Eksik Yarı', 'en' => 'The Missing Half on the Bridge'], 'date' => ['tr' => '2 Aralık 2026', 'en' => '2 December 2026'], 'url' => 'https://www.yenihaberler.com.tr/kopruustundeki-eksik-yari'],
+            ['title' => ['tr' => "Karadeniz'de Dümen Tutmak", 'en' => 'At the Helm in the Black Sea'], 'date' => ['tr' => '26 Kasım 2026', 'en' => '26 November 2026'], 'url' => 'https://www.yenihaberler.com.tr/karadenizde-dumen-tutmak'],
+        ],
+        'music_title'  => ['tr' => 'Müzik', 'en' => 'Music'],
+        'music_text'   => ['tr' => "Müziğim Spotify'da Yasin Çelenk adıyla yayında.", 'en' => 'My music is on Spotify under the name Yasin Çelenk.'],
+        'music_url'    => 'https://open.spotify.com/artist/5mSfwXoefLmvY6HonEi1GR',
+        'music_button' => ['tr' => 'Spotify sanatçı sayfam', 'en' => 'My Spotify artist page'],
+        'tracks' => [
+            ['title' => 'Nerdesin şimdi?', 'detail' => ['tr' => 'Single · 2026', 'en' => 'Single · 2026'], 'url' => 'https://open.spotify.com/track/4OPESztSC2ZLbq2wa4xiZK'],
         ],
     ],
 

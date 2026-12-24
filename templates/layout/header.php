@@ -17,7 +17,7 @@ $person = array_filter([
     'image'     => $profile['photo'] ? config('site.url') . $profile['photo'] : null,
     'email'     => $profile['email'] ? 'mailto:' . $profile['email'] : null,
     'telephone' => $profile['phone'] ?: null,
-    'sameAs'    => $profile['linkedin'] ? [$profile['linkedin']] : null,
+    'sameAs'    => array_values(array_filter([$profile['linkedin'], content('media.columns_url'), content('media.music_url')])) ?: null,
 ]);
 ?>
 <!doctype html>

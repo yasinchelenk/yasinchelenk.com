@@ -18,6 +18,7 @@ const SECTION_TYPES = [
     'experience' => 'Deneyim',
     'education'  => 'Eğitim ve sertifikalar',
     'skills'     => 'Uzmanlık',
+    'media'      => 'Yazılar ve müzik',
     'contact'    => 'İletişim',
     'custom'     => 'Özel bölüm',
 ];
@@ -48,7 +49,7 @@ function site_schema(): array
     $i18n = fn(string $label, array $extra = []) => ['type' => 'i18n', 'label' => $label, ...$extra];
     $area = fn(string $label, array $extra = []) => ['type' => 'i18n', 'label' => $label, 'multiline' => true, ...$extra];
     $icons = array_combine(array_keys(SITE_ICONS), array_keys(SITE_ICONS));
-    $notHero = ['about', 'experience', 'education', 'skills', 'contact', 'custom'];
+    $notHero = ['about', 'experience', 'education', 'skills', 'media', 'contact', 'custom'];
 
     $fields = [
         'profile' => ['type' => 'object', 'label' => 'Profil', 'fields' => [
@@ -184,6 +185,32 @@ function site_schema(): array
                 ]],
             ],
         ]],
+        'media' => ['type' => 'object', 'label' => 'Yazılar ve müzik', 'fields' => [
+            'columns_title'  => $i18n('Köşe yazıları: başlık'),
+            'columns_text'   => $area('Köşe yazıları: kısa açıklama'),
+            'columns_url'    => ['type' => 'url', 'label' => 'Yazar sayfası bağlantısı', 'help' => 'Alt bilgide de görünür. Boş bırakılırsa gösterilmez.'],
+            'columns_button' => $i18n('Yazar sayfası butonu'),
+            'articles' => [
+                'type' => 'list', 'label' => 'Yazılar', 'help' => 'En yenisi en üstte.', 'addLabel' => 'Yazı ekle', 'max' => 12, 'itemLabel' => ['title'],
+                'of' => ['type' => 'object', 'fields' => [
+                    'title' => $i18n('Başlık'),
+                    'date'  => $i18n('Tarih'),
+                    'url'   => ['type' => 'url', 'label' => 'Bağlantı'],
+                ]],
+            ],
+            'music_title'  => $i18n('Müzik: başlık'),
+            'music_text'   => $area('Müzik: kısa açıklama'),
+            'music_url'    => ['type' => 'url', 'label' => 'Spotify sanatçı bağlantısı', 'help' => 'Alt bilgide de görünür. Boş bırakılırsa gösterilmez.'],
+            'music_button' => $i18n('Spotify butonu'),
+            'tracks' => [
+                'type' => 'list', 'label' => 'Şarkılar', 'help' => 'En yenisi en üstte.', 'addLabel' => 'Şarkı ekle', 'max' => 12, 'itemLabel' => ['title'],
+                'of' => ['type' => 'object', 'fields' => [
+                    'title'  => ['type' => 'text', 'label' => 'Şarkı adı', 'max' => 120],
+                    'detail' => $i18n('Ayrıntı (ör. Single · 2026)'),
+                    'url'    => ['type' => 'url', 'label' => 'Bağlantı'],
+                ]],
+            ],
+        ]],
         'contact' => ['type' => 'object', 'label' => 'İletişim formu', 'fields' => [
             'form_title' => $i18n('Form başlığı'),
             'subjects'   => ['type' => 'list', 'label' => 'Konu seçenekleri', 'addLabel' => 'Konu ekle', 'max' => 12, 'of' => $i18n('')],
@@ -233,6 +260,7 @@ function site_schema(): array
         ['key' => 'experience', 'label' => 'Deneyim',           'icon' => 'ship',      'fields' => ['experience']],
         ['key' => 'education',  'label' => 'Eğitim',            'icon' => 'cap',       'fields' => ['education']],
         ['key' => 'skills',     'label' => 'Uzmanlık',          'icon' => 'cargo',     'fields' => ['skills']],
+        ['key' => 'media',      'label' => 'Yazılar ve müzik',  'icon' => 'pen',       'fields' => ['media']],
         ['key' => 'contact',    'label' => 'İletişim formu',    'icon' => 'mail',      'fields' => ['contact']],
         ['key' => 'theme',      'label' => 'Görünüm',           'icon' => 'globe',     'fields' => ['theme']],
         ['key' => 'ui',         'label' => 'Arayüz metinleri',  'icon' => 'check',     'fields' => ['ui']],
@@ -336,8 +364,14 @@ function site_fix_sections(array $sections, array $defaults): array
         $out[] = $section;
     }
 
-    // Silinmiş hazır bölümleri (yalnızca elle müdahaleyle olabilir) gizli olarak geri ekle.
+    // Kayıtlı içerikte olmayan hazır bölümleri geri ekle: 'media' sonradan eklendi, eski kayıtlarda
+    // iletişimin hemen üstüne varsayılan görünürlüğüyle girer; diğerleri (elle silinmiş) gizli olarak sona.
     foreach ($defaults as $section) {
+        if ($section['type'] === 'media' && !isset($seen['media'])) {
+            $at = array_search('contact', array_column($out, 'type'), true);
+            array_splice($out, $at === false ? count($out) : $at, 0, [$section]);
+            continue;
+        }
         if ($section['type'] !== 'custom' && !isset($seen[$section['type']])) {
             $out[] = ['visible' => false] + $section;
         }
