@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/schema.php';
+require_once __DIR__ . '/columns.php';
 
 /**
  * Kişisel sitenin içeriği: storage/site/content.json (Site Yönetimi'nden kaydedilir),

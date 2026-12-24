@@ -64,6 +64,10 @@ if ($prefix !== config('site.langs')[0] && in_array($prefix, config('site.langs'
     lang($prefix);
 }
 
+if ($path === home_url() && $method === 'GET') {
+    columns_refresh_later();
+}
+
 match (true) {
     $path === home_url() && $method === 'POST' => handle_contact(),
 

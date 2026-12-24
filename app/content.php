@@ -299,6 +299,7 @@ return [
         ],
         'columns_url'    => 'https://www.yenihaberler.com.tr/yasin-celenk',
         'columns_button' => ['tr' => 'Tüm yazılarım', 'en' => 'All columns'],
+        'columns_auto'   => true,
         'articles' => [
             ['title' => ['tr' => '2026: Denizin Zor Yılı', 'en' => "2026: The Sea's Hard Year"], 'date' => ['tr' => '17 Aralık 2026', 'en' => '17 December 2026'], 'url' => 'https://www.yenihaberler.com.tr/2026-denizin-zor-yili'],
             ['title' => ['tr' => 'Bir Geminin Son Seferi', 'en' => "A Ship's Last Voyage"], 'date' => ['tr' => '9 Aralık 2026', 'en' => '9 December 2026'], 'url' => 'https://www.yenihaberler.com.tr/bir-geminin-son-seferi'],

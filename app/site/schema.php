@@ -190,8 +190,9 @@ function site_schema(): array
             'columns_text'   => $area('Köşe yazıları: kısa açıklama'),
             'columns_url'    => ['type' => 'url', 'label' => 'Yazar sayfası bağlantısı', 'help' => 'Alt bilgide de görünür. Boş bırakılırsa gösterilmez.'],
             'columns_button' => $i18n('Yazar sayfası butonu'),
+            'columns_auto'   => ['type' => 'bool', 'label' => 'Yeni yazıları yazar sayfasından kendiliğinden al'],
             'articles' => [
-                'type' => 'list', 'label' => 'Yazılar', 'help' => 'En yenisi en üstte.', 'addLabel' => 'Yazı ekle', 'max' => 12, 'itemLabel' => ['title'],
+                'type' => 'list', 'label' => 'Yazılar', 'help' => 'Otomatik alma açıkken buraya eklemeniz gerekmez; yalnızca bir yazının İngilizce başlığını vermek için aynı bağlantıyla ekleyin. Kapalıyken bu liste gösterilir, en yenisi en üstte.', 'addLabel' => 'Yazı ekle', 'max' => 12, 'itemLabel' => ['title'],
                 'of' => ['type' => 'object', 'fields' => [
                     'title' => $i18n('Başlık'),
                     'date'  => $i18n('Tarih'),

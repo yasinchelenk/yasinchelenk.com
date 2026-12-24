@@ -4,14 +4,14 @@
 $media = content('media');
 $blocks = [
     ['icon' => 'pen', 'title' => $media['columns_title'], 'text' => $media['columns_text'], 'url' => $media['columns_url'], 'button' => $media['columns_button'],
-        'items' => array_map(fn($a) => ['title' => t($a['title']), 'meta' => t($a['date']), 'url' => $a['url']], $media['articles'])],
+        'items' => columns_articles()],
     ['icon' => 'music', 'title' => $media['music_title'], 'text' => $media['music_text'], 'url' => $media['music_url'], 'button' => $media['music_button'],
         'items' => array_map(fn($m) => ['title' => $m['title'], 'meta' => t($m['detail']), 'url' => $m['url']], $media['tracks'])],
 ];
 $blocks = array_filter($blocks, fn($b) => $b['items'] || $b['url'] !== '');
 ?>
 <?php if ($blocks): ?>
-<section class="section<?= $alt ? ' section--alt' : '' ?>" id="<?= e($section['id']) ?>">
+<section class="section<?= $alt ? ' section--alt' : '' ?>" id="<?= e($section['id']) ?>"<?php if ($okAt = columns_cache()['ok_at'] ?? 0): ?> data-columns-updated="<?= date('c', $okAt) ?>"<?php endif; ?>>
     <div class="container">
         <?php render('sections/_head', ['section' => $section]) ?>
         <div class="media">
